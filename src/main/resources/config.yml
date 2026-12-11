@@ -35,16 +35,20 @@ max-playlist-tracks: 50
 # Set to false to stop players from making the server fetch arbitrary URLs, including internal network addresses.
 allow-direct-urls: true
 
-# YouTube and SoundCloud are downloaded with the external yt-dlp program, then played from the cache.
-# Install yt-dlp on the server (https://github.com/yt-dlp/yt-dlp#installation) and keep it up to date.
-# Without it they fall back to LavaPlayer, which often fails.
+# Download yt-dlp, ffmpeg and deno into plugins/SimpleVoiceChatMusic/bin on first start (checked with SHA-256),
+# and keep yt-dlp updated (checked once a day, at startup). Set false to use your own installs (ytdlp.path /
+# ytdlp.ffmpeg-path). A path you change below always wins over the downloaded copy.
+auto-install: true
+
+# yt-dlp finds YouTube's stream links, and the plugin streams them (nothing saved). SoundCloud and extra-domains
+# are downloaded with it into the cache, then played from there. Without yt-dlp they fall back to LavaPlayer, which often fails.
 ytdlp:
   enabled: true
   # command name or full path
   path: yt-dlp
   # relative to this folder
   cache-dir: cache
-  # oldest downloads are deleted above this size
+  # oldest downloads (SoundCloud, extra-domains) are deleted above this size
   max-cache-mb: 2048
   # Netscape-format cookies file (relative to this folder), helps when YouTube demands a login.
   # Use a throwaway account; yt-dlp rewrites the file.
@@ -59,5 +63,25 @@ ytdlp:
   extra-domains: ""
   # extra yt-dlp arguments, split on spaces
   extra-args: ""
+
+# The cinema: YouTube videos on walls of maps, separate from /music. Admins build screens (/screen select, then
+# /screen create <name>); players right-click one (or /screen play <link>) to play, pause, skip around and stop.
+# The sound comes from the screen through Simple Voice Chat, so everyone nearby hears it.
+video:
+  # frames per second, at most 20. 10 halves the bandwidth.
+  fps: 20
+  # biggest screen in maps (e.g. 8x6 or 12x4). Each map is up to ~16 KB per changed frame per viewer.
+  # Any shape works: the picture fills the largest 16:9 area of the wall, black around it.
+  max-maps: 48
+  # blocks from the screen within which players get the video at full frame rate and hear it. Every player in
+  # range costs the server upload bandwidth (see fps and max-maps), so keep it to the size of your cinema hall
+  view-distance: 48
+  # tallest video streamed, in pixels. A screen is 128 pixels per map, so 480 is plenty.
+  max-height: 480
+  # if the picture is ahead of or behind the sound, nudge it here in milliseconds (calibrate once by ear;
+  # voice chat adds some delay to the sound, so a positive value is usual)
+  av-offset-ms: 0
+  # bayer (stable, recommended) or none
+  dither: bayer
 
 # Player-facing text lives in messages.yml, next to this file.

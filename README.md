@@ -1,8 +1,8 @@
-# Simple Voice Chat Music Player for Paper/Purpur
+# VoiceChatMedia for Paper/Purpur
 
-_This mod is a **port** of the [Simple Voice Chat Music](https://modrinth.com/mod/simple-voice-chat-music) fabric mod!_
+_Formerly SimpleVoiceChatMusic, a **port** of the [Simple Voice Chat Music](https://modrinth.com/mod/simple-voice-chat-music) fabric mod._
 
-Enjoy music with your friends on a Paper server. This mod allows you to stream youtube, spotify, soundcloud, bandcamp, vimeo, twitch, mp3, flac, wav, m3u, and more into SimpleVoiceChat groups.
+A cinema for your server: build a screen out of maps, and watch YouTube videos on it together, with the sound coming from the screen through [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat). And separately, music: stream youtube, spotify, soundcloud, bandcamp, vimeo, twitch, mp3, flac, wav, m3u, and more into voice chat groups.
 Powered by the lightweight [lavaplayer](https://github.com/lavalink-devs/lavaplayer) library.
 
 ## Requirements
@@ -10,10 +10,39 @@ Powered by the lightweight [lavaplayer](https://github.com/lavalink-devs/lavapla
 - Paper (or Purpur) 26.3 or newer
 - Java 25 or newer
 - [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat) installed on the server
-- [yt-dlp](https://github.com/yt-dlp/yt-dlp#installation) on the server, for reliable YouTube and SoundCloud. Keep it up to date. YouTube may also need a JavaScript runtime such as [Deno](https://deno.com); see yt-dlp's install notes
-- [ffmpeg](https://ffmpeg.org/download.html) for SoundCloud and other sites that only serve m4a/mp4
+That's all. On first start the plugin downloads [yt-dlp](https://github.com/yt-dlp/yt-dlp), [ffmpeg](https://ffmpeg.org) and [Deno](https://deno.com) (YouTube's JavaScript runtime) into `plugins/VoiceChatMedia/bin/`, checks each download's SHA-256, and updates yt-dlp once a day at startup. The server starts right away; the first song waits until the download is done.
+
+### Optional: your own installs
+
+Set `auto-install: false`, or change `ytdlp.path` / `ytdlp.ffmpeg-path` (a changed path always wins), to use programs you installed yourself. You need this when:
+
+- the server runs on Alpine (musl): there's no Deno download for it, so `apk add deno` (yt-dlp and ffmpeg downloads work there)
+- the host doesn't allow programs in the plugin folder to run (`noexec`); the log says so
 
 Without yt-dlp the plugin still starts, logs a warning, and uses LavaPlayer for YouTube and SoundCloud.
+
+## Cinema
+
+The cinema is separate from `/music`: a screen has its own player, and its sound comes from the screen itself through Simple Voice Chat, so everyone nearby hears it, quieter further away. No group to join. `/screen` also answers to `/video`, `/cinema` and `/movie`.
+
+**Admins build screens** (`voicechatmedia.screen`, op by default): build a wall of solid blocks, run `/screen select`, **left-click** one corner block of the wall and **right-click** the opposite corner (both on the side people will watch from), then `/screen create <name>`. Each block becomes one map. Any size or shape works: the picture always fills the largest 16:9 area of the wall, with black bars around it. A 16:9-ish wall such as 8×5 or 16×9 wastes the least. Run `/screen select` again to stop selecting without creating.
+
+- `/screen list` shows the screens and what's on, `/screen remove <name>` removes one (run it near the screen)
+- `/screen test <name>` shows a colour test pattern in the 16:9 area, so you can see where the picture will be
+
+**Players use them** (`voicechatmedia.screen.play`, everyone by default): **right-click the screen** (or type `/screen` near it) for its controls: a box for a YouTube link or search with **play**, a time box (`1:23`, `1:02:30`, `+30`, `-10`) with **go**, and **⏪ 10s**, **10s ⏩**, pause/resume and stop. The same as commands, on the nearest screen: `/screen play <link or search>`, `/screen pause`, `/screen resume`, `/screen seek <time>`, `/screen stop`. Everyone near the screen sees a short line when someone plays, pauses, jumps or stops.
+
+Sound and picture are both streamed straight from YouTube, nothing saved to disk. When a video starts or you jump to a time, the sound waits until the picture is ready, then both go together: a few seconds for a new video, about a second for a jump. If the picture can't load within 30 s, the sound plays without it. One video per screen; playing another replaces it.
+
+Streams are fetched fresh for every play, so replays cost bandwidth again, and their links only work from the server's own IP.
+
+Players within `video.view-distance` blocks get the video at up to `video.fps` (20) and hear it. Players further away see the server's own slow map updates (about 2 a second). If the picture is ahead of or behind the sound, set `video.av-offset-ms` once.
+
+Bandwidth: the picture reaches players as map packets, one per changed map per frame, to every player in range. Each is up to 16 KB before Minecraft's compression, so a 4×3 screen at 20 fps can reach a few MB/s per viewer in busy scenes, and the server uploads that to each of them. Keep `video.view-distance` to the size of the hall, and lower `video.fps` or the screen size on small servers.
+
+## Upgrading from SimpleVoiceChatMusic
+
+Remove the old jar. On first start `plugins/SimpleVoiceChatMusic/` is moved to `plugins/VoiceChatMedia/`, so your config, messages and cache carry over. Permissions are now `voicechatmedia.*`; the old `simplevoicechatmusic.*` nodes still grant them.
 
 ## Commands
 
@@ -31,19 +60,20 @@ String args like `<song>` do not need quotes around them due to this version jus
 - `/music volume <0-200>` - Sets the volume (100 = normal)
 - `/music kill` - use when something goes wrong and you want to restart the plugin without restarting the server
 - `/music bassboost <0-200>` - adds bass boost
-- `/music broadcast <song | URL>` - plays to **everyone** connected to voice chat, whether or not they're in a group. `/music broadcast skip` and `/music broadcast stop` control it. Needs `simplevoicechatmusic.broadcast` (op by default)
+- `/music broadcast <song | URL>` - plays to **everyone** connected to voice chat, whether or not they're in a group. `/music broadcast skip` and `/music broadcast stop` control it. Needs `voicechatmedia.broadcast` (op by default)
 
 Song can be a URL or just a search term. Plain text searches YouTube; `ytsearch:`, `ytmsearch:` (YouTube Music) and `scsearch:` (SoundCloud) prefixes pick the search engine.
 
 ### Source status
 
-YouTube and SoundCloud links and searches are downloaded with yt-dlp into `cache/`, then played from disk, so playback starts after the download. Playlist links (YouTube playlists/albums, SoundCloud `/sets/`) work too. Live streams are not downloaded.
+YouTube links and searches are **streamed**: yt-dlp only finds the links, and the plugin plays the audio straight from YouTube, so a song or film starts within seconds and nothing is saved. A playlist link queues its songs right away; each song's stream is looked up when it starts, so links in a long queue never go stale. Live streams are refused.
 
-Downloads are cached and reused, so replaying a song is instant. The cache survives restarts; incomplete downloads are deleted automatically, and the oldest songs are removed once the cache passes `ytdlp.max-cache-mb` (this is checked at startup and after every download).
+SoundCloud and `ytdlp.extra-domains` sites are **downloaded** into `cache/` with yt-dlp and played from disk (SoundCloud only serves AAC streams that LavaPlayer can't stream). Playlist links (SoundCloud `/sets/`) work too. Downloads are cached and reused, so replaying is instant; incomplete downloads are deleted automatically, and the oldest are removed once the cache passes `ytdlp.max-cache-mb` (checked at startup and after every download).
 
 | Source | Status (2026-12-10, lavaplayer 2.2.7) |
 |---|---|
-| YouTube and SoundCloud via yt-dlp (`ytmsearch:` searches normal YouTube) | ✅ tested: 10/10 YouTube URLs, a SoundCloud track, `ytsearch:` and `scsearch:`. Hosted servers may still need `ytdlp.cookies-file` |
+| YouTube via yt-dlp, streamed (`ytmsearch:` searches normal YouTube) | ❓ new in 4.0, untested (3.2.0 downloads passed 10/10 YouTube URLs). Hosted servers may still need `ytdlp.cookies-file` |
+| SoundCloud via yt-dlp, downloaded | ✅ tested: a SoundCloud track and `scsearch:` |
 | YouTube without yt-dlp | ⚠️ unreliable; hosted servers usually need `youtube.oauth` |
 | SoundCloud without yt-dlp | ❌ broken upstream: AAC streams lavaplayer can't decode ([lavaplayer#204](https://github.com/lavalink-devs/lavaplayer/issues/204)) |
 | Bandcamp | ✅ works |
@@ -66,16 +96,18 @@ mvn -q test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=dev.kl
 mvn -q test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=dev.klash.simpleVoiceChatMusic.SourceCheck "-Dexec.args=--ytdlp https://soundcloud.com/forss/flickermood|ytsearch:daft punk get lucky"
 # hear it through your speakers for 20 s
 mvn -q test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=dev.klash.simpleVoiceChatMusic.SourceCheck "-Dexec.args=--listen never gonna give you up"
+# download yt-dlp, ffmpeg and deno like auto-install does (to a temp dir) and check each runs
+mvn -q test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=dev.klash.simpleVoiceChatMusic.SourceCheck "-Dexec.args=--install"
 ```
 
 Set `YTDLP_PATH` / `FFMPEG_PATH` if those programs are not on `PATH`, and `YT_OAUTH_REFRESH_TOKEN` to test with YouTube sign-in.
 
 ### Spotify
-Spotify "Integration" does work with this, it uses the Spotify API to get the title and artist and searches it on YouTube. Server owners must create an app at https://developer.spotify.com/dashboard and put its client id and secret in `plugins/SimpleVoiceChatMusic/config.yml`. You can paste only spotify URLs that look like `https://open.spotify.com/track/...` It does not need a "forced search". It can be pasted in normally like: `/music play https://open.spotify.com/track/19fKJrO9XdOf6Xla2QHecO?si=1f494f7a8d664d62`
+Spotify "Integration" does work with this, it uses the Spotify API to get the title and artist and searches it on YouTube. Server owners must create an app at https://developer.spotify.com/dashboard and put its client id and secret in `plugins/VoiceChatMedia/config.yml`. You can paste only spotify URLs that look like `https://open.spotify.com/track/...` It does not need a "forced search". It can be pasted in normally like: `/music play https://open.spotify.com/track/19fKJrO9XdOf6Xla2QHecO?si=1f494f7a8d664d62`
 
 ## Configuration
 
-`plugins/SimpleVoiceChatMusic/config.yml` is created on first start:
+`plugins/VoiceChatMedia/config.yml` is created on first start:
 
 - `spotify.client-id` / `spotify.client-secret` - needed for Spotify links
 - `music-group.enabled` (true), `music-group.name` (`Music`), `music-group.password` (blank) - a voice chat group that always exists, like a Discord music channel. Players can still play in their own groups
@@ -84,10 +116,13 @@ Spotify "Integration" does work with this, it uses the Spotify API to get the ti
 - `max-playlist-tracks` (50) - most tracks queued from one playlist link
 - `youtube.oauth` / `youtube.oauth-refresh-token` - optional YouTube sign-in for videos that need login (see comments in the file; use a throwaway Google account)
 - `allow-direct-urls` (true) - allow direct http(s) audio links. Set to `false` on public servers so players can't make the server fetch arbitrary or internal URLs
+- `auto-install` (true) - download yt-dlp, ffmpeg and Deno into `bin/` (see Requirements)
 - `ytdlp.enabled` (true), `ytdlp.path` (`yt-dlp`), `ytdlp.ffmpeg-path` (`ffmpeg`)
 - `ytdlp.cache-dir` (`cache`), `ytdlp.max-cache-mb` (2048) - where downloads go; oldest are deleted first
 - `ytdlp.timeout-seconds` (600), `ytdlp.convert-to-mp3` (false), `ytdlp.cookies-file`, `ytdlp.extra-args`
 - `ytdlp.extra-domains` - more sites to send to yt-dlp. Only list sites you trust: this also enables yt-dlp's generic downloader
+
+- `video.fps` (20), `video.max-maps` (48), `video.view-distance` (48), `video.max-height` (480), `video.av-offset-ms` (0), `video.dither` (`bayer` or `none`) - see Cinema
 
 Paper does not add new keys to an existing `config.yml`; the defaults above apply until you copy them in.
 
@@ -99,7 +134,7 @@ Every button closes its menu right away. Chat stays quiet: each event is one sho
 
 ### Messages
 
-Every line players see, including the dialog text and button labels, lives in `plugins/SimpleVoiceChatMusic/messages.yml`, so the server can be themed without editing code:
+Every line players see, including the dialog text and button labels, lives in `plugins/VoiceChatMedia/messages.yml`, so the server can be themed without editing code:
 
 - `prefix` (default `♪ `) is added to every chat message, but not to menus or the hotbar.
 - `small-caps` (`"true"`) turns the plugin's own words into ꜱᴍᴀʟʟ ᴄᴀᴘꜱ. Song titles and player names are left alone. Set it to `""` for no prefix.
@@ -118,7 +153,7 @@ mvn -q test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=dev.kl
 
 ### Admin commands
 
-Need `simplevoicechatmusic.admin` (op by default). Both also work from the console.
+Need `voicechatmedia.admin` (op by default). Both also work from the console.
 
 - `/music reload` - re-reads `config.yml` and `messages.yml`. Messages, limits, Spotify keys and the music group apply right away; the boss bar setting applies to groups that start playing afterwards. YouTube sign-in, yt-dlp and `allow-direct-urls` need a server restart.
 - `/music reconnect` - hooks into Simple Voice Chat again if it loaded after this plugin (replaces the old `/music_register_service`).

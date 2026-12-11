@@ -5,11 +5,11 @@
     <modelVersion>4.0.0</modelVersion>
 
     <groupId>dev.klash</groupId>
-    <artifactId>SimpleVoiceChatMusic</artifactId>
-    <version>3.2.0</version>
+    <artifactId>VoiceChatMedia</artifactId>
+    <version>4.0.0</version>
     <packaging>jar</packaging>
 
-    <name>SimpleVoiceChatMusic</name>
+    <name>VoiceChatMedia</name>
 
     <properties>
         <java.version>25</java.version>

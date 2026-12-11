@@ -58,6 +58,45 @@ service-already: "<yellow>already connected to voice chat</yellow>"
 service-attempted: "<green>connected to voice chat</green>"
 service-unavailable: "<red>can't find simple voice chat, is it installed?</red>"
 
+# ─── Screens (/screen) ───
+# <name>, <width>, <height>
+screen-select-on: "<gray>selecting a screen:</gray> <white>left-click</white> <gray>one corner of the wall,</gray> <white>right-click</white> <gray>the opposite corner, then</gray> <white>/screen create <name></white>"
+screen-select-off: "<gray>stopped selecting</gray>"
+# <corner> (1 or 2), <x>, <y>, <z>
+screen-corner: "<gray>corner <corner> at</gray> <white><x> <y> <z></white>"
+screen-no-selection: "<yellow>select the wall first:</yellow> <white>/screen select</white><gray>, then left- and right-click two opposite corners</gray>"
+screen-created: "<green>screen</green> <white><name></white> <green>built</green> <dark_gray><width>×<height> maps · players right-click it or use /screen play</dark_gray>"
+# <name>
+screen-removed: "<gray>screen</gray> <white><name></white> <gray>removed</gray>"
+screen-not-found: "<red>no screen called</red> <white><name></white>"
+screen-list-empty: "<gray>no screens yet:</gray> <white>/screen select</white><gray>, then</gray> <white>/screen create <name></white>"
+# <name>, <width>, <height>, <playing>
+screen-list-entry: "<white><name></white> <dark_gray><width>×<height> ·</dark_gray> <gray><playing></gray>"
+screen-test: "<gray>test pattern on</gray> <white><name></white>"
+screen-bad-name: "<red>screen names are letters, numbers, - and _</red>"
+screen-exists: "<red>there's already a screen with that name</red>"
+# <max>
+screen-too-big: "<red>screens can be at most</red> <white><max></white> <red>maps</red>"
+screen-not-flat: "<red>both corners must be clicked on the same side of one flat wall</red>"
+screen-blocked: "<red>there's no room:</red> <gray>every map needs a solid block behind it and free space in front</gray>"
+screen-none-near: "<yellow>no screen near you</yellow> <dark_gray>· walk up to one, or right-click it</dark_gray>"
+screen-nothing-playing: "<gray>nothing is playing on this screen</gray>"
+screen-youtube-only: "<yellow>screens play YouTube:</yellow> <gray>a youtube link, or words to search</gray>"
+screen-no-ytdlp: "<red>screens need yt-dlp,</red> <gray>which isn't installed yet (see the server log)</gray>"
+screen-no-matches: "<yellow>no video found</yellow>"
+# <reason>
+screen-load-failed: "<red>couldn't load that video:</red> <gray><reason></gray>"
+screen-bad-time: "<yellow>times look like</yellow> <white>1:23</white><gray>,</gray> <white>1:02:30</white><gray>,</gray> <white>+10</white> <gray>or</gray> <white>-10</white>"
+screen-cant-seek: "<yellow>this video can't skip around</yellow> <dark_gray>(live stream)</dark_gray>"
+# sent to everyone near the screen. All have <player> and <name> (the screen)
+# <title>, <duration>
+screen-started: "<gray><player> put on</gray> <white><title></white> <dark_gray>[<duration>]</dark_gray>"
+screen-paused: "<gray><player> paused the video</gray>"
+screen-resumed: "<gray><player> resumed the video</gray>"
+# <position>
+screen-seeked: "<gray><player> jumped to</gray> <white><position></white>"
+screen-stopped: "<gray><player> stopped the video</gray>"
+
 # ─── Above the hotbar ───
 # <query>
 loading: "<gray>finding</gray> <white><query></white><gray>…</gray>"
@@ -91,6 +130,19 @@ dialog-skip: "⏭ skip"
 dialog-stop: "<red>⏹ stop</red>"
 dialog-stop-tooltip: "<gray>stop and clear the queue</gray>"
 dialog-close: "<gray>close</gray>"
+# screen controls (right-click a screen, or /screen). <name>
+dialog-screen-title: "<gold>📺 <name></gold>"
+dialog-screen-idle: "<gray>nothing on yet: paste a YouTube link or type a search, then play</gray>"
+# <title>, <artist>, <position>, <duration>
+dialog-screen-loading: "<aqua>⏳ loading</aqua> <white><title></white> <dark_gray>· sound and picture start together</dark_gray>"
+dialog-screen-query: "YouTube link or search"
+dialog-screen-time: "Jump to (1:23, 1:02:30, +30, -10)"
+dialog-screen-play-tooltip: "<gray>play this instead of what's on</gray>"
+dialog-screen-go: "<aqua>⤵ go</aqua>"
+dialog-screen-go-tooltip: "<gray>jump to the time above</gray>"
+dialog-screen-back: "<white>⏪ 10s</white>"
+dialog-screen-forward: "<white>10s ⏩</white>"
+dialog-screen-stop: "<red>⏹ stop</red>"
 dialog-back: "<gray>back</gray>"
 
 dialog-sound-title: "<white>♫ sound</white>"

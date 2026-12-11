@@ -3,7 +3,36 @@
 Goal: `/music play <youtube url>` plays the audio in the voice chat group (as today) **and** the video on a wall of maps,
 in sync. The jar stays a single standalone plugin: nothing to install on the VPS or in the container by hand.
 
-Status: plan only (2026-12-11). Nothing implemented yet. The working tree has uncommitted 3.2.0 changes, so commit those first.
+Status (2026-12-11): Phases 1–3 implemented and building, **not yet run on a server**. The plugin is now
+**VoiceChatMedia** 4.0.0 (package `dev.klash.voiceChatMedia`); screens use their own `/screen` command, not `/music screen`.
+Goal: a cinema on the server where players watch videos together.
+Differences from the plan: ScreenStore + ScreenSender became one `video/Screens.java`, and the renderer lives in `Screen`;
+**video is streamed, not downloaded** (user's call): `YtDlp.videoUrl` prints the direct stream URL and ffmpeg reads it
+with `-reconnect` and input seeking, so there is no `downloadVideo` and no video cache; the URL comes from the track's
+`uri` (already the `webpage_url`).
+Screens are made by selection (`/screen select`, left/right-click two corners, `/screen create <name>`), any size;
+video always fills the largest 16:9 area of the wall with black around it (`Screen.videoBox`); pure black isn't dithered.
+**YouTube audio is streamed too** (`YtDlpSourceManager`): `ytdlp:<query>` resolves titles/links with `--flat-playlist`
+(no streams), and each track asks yt-dlp for its audio URL when it starts, then lavaplayer streams WebM/Opus (or M4A)
+with `PersistentHttpStream`. SoundCloud and extra-domains still download. Track-stuck threshold raised to 30 s. Not done: the `--video` SourceCheck (ffmpeg decode), Phase 2's `sendMap` benchmark, Phase 4.
+ffmpeg: the bytedeco jar failed in a real Linux container (its libavdevice needs X11/ALSA/PulseAudio libraries), so
+the installer uses ffmpeg-static's pinned `b6.1.1` gzipped builds (fully static on Linux, ffmpeg 7.0.2 + ffprobe).
+Static glibc crashes on DNS lookups, so ffmpeg only ever reads `http://127.0.0.1` from `video/LocalStream`, which
+fetches the stream with Java's HTTP client (Range passed through, so seeking works).
+Tested 2026-12-11 in a Linux container (`SourceCheck --stream never gonna give you up`, virtual 4×3 screen): PASS,
+audio 939 Opus frames, video 18.9 fps, 0 invalid map bytes, frames look right. First sound took ~21 s with a cold
+yt-dlp/Deno cache (YouTube JS challenge); 7.8 s without Deno; likely the slow test Mac, recheck on the VPS.
+**Cinema split from music (user's call, 2026-12-11):** the original goal above (video follows `/music` in a bound group)
+is replaced. `/music` knows nothing about screens. Each screen has its own `ScreenPlayer` (own LavaPlayer player, no
+queue) whose sound goes to a Simple Voice Chat *locational* channel at the screen (distance = `video.view-distance`),
+so everyone nearby hears it, no group or binding. Players right-click a screen (or `/screen` near it) for a dialog:
+link/search + play, time box + go, ±10 s, pause/resume, stop; also `/screen play|pause|resume|seek|stop`. `/screen` aliases:
+`/video`, `/cinema`, `/movie`. Admin (`voicechatmedia.screen`, op): select/create/remove/list/test; players
+(`voicechatmedia.screen.play`, default true): the rest. Map packets go to every player in range.
+Sync: at the start and after a seek the sound is held until the first frame is shown. A seek keeps the VideoSession
+(same stream link) and only restarts ffmpeg. The video follows ScreenPlayer's own clock (timecode of the last sent
+frame, set to the target on seek) because LavaPlayer's position is stale right after a seek. Container test: seek to
+1:30 → picture back in 0.8 s, sound at 1:31 a second after resuming, 19.1 fps.
 
 ---
 

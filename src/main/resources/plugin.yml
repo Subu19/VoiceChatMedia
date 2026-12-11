@@ -1,23 +1,45 @@
-name: SimpleVoiceChatMusic
+name: VoiceChatMedia
 version: '${project.version}'
-main: dev.klash.simpleVoiceChatMusic.SimpleVoiceChatMusic
+main: dev.klash.voiceChatMedia.VoiceChatMedia
 api-version: '26.3'
 authors: [ GavinGoGaming, MrTron ]
 depend: [ voicechat ]
-description: A port of the SimpleVoiceChatMusic fabric mod by ItzDerock to PaperMC. Which has now been forked from GavinGoGaming to up-to-date standards and adds spotify search!
+description: A cinema for your server. Watch YouTube videos together on walls of maps, with the sound in Simple Voice Chat, or just play music in a voice chat group.
 commands:
   music:
-    description: Play music in voice chat.
+    description: Play music and videos in voice chat.
     usage: /music <...>
-    permission: simplevoicechatmusic.music
+    permission: voicechatmedia.music
     aliases: [ svcmusic ]
+  screen:
+    description: The cinema - play YouTube videos on map screens (admins build them).
+    usage: /screen [play|pause|resume|seek|stop|select|create|remove|list|test]
+    aliases: [video, cinema, movie]
+    permission: voicechatmedia.screen.play
 permissions:
-  simplevoicechatmusic.music:
-    description: Allows the player to play music in voice chat.
+  voicechatmedia.music:
+    description: Allows the player to play music and videos in voice chat.
     default: true
-  simplevoicechatmusic.broadcast:
-    description: Allows playing music to everyone connected to voice chat.
+  voicechatmedia.broadcast:
+    description: Allows playing to everyone connected to voice chat.
     default: op
-  simplevoicechatmusic.admin:
+  voicechatmedia.screen:
+    description: Allows building and removing screens (/screen select, create, remove, list, test).
+    default: op
+    children: { voicechatmedia.screen.play: true }
+  voicechatmedia.screen.play:
+    description: Allows playing, pausing, seeking and stopping videos on screens (/screen, or right-click a screen).
+    default: true
+  voicechatmedia.admin:
     description: Allows /music reload and /music reconnect.
     default: op
+  # the names before VoiceChatMedia 4.0: granting one still grants the new node
+  simplevoicechatmusic.music:
+    default: false
+    children: { voicechatmedia.music: true }
+  simplevoicechatmusic.broadcast:
+    default: false
+    children: { voicechatmedia.broadcast: true }
+  simplevoicechatmusic.admin:
+    default: false
+    children: { voicechatmedia.admin: true }
