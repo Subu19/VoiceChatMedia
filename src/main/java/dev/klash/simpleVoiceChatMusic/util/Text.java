@@ -1,14 +1,14 @@
 package dev.klash.simpleVoiceChatMusic.util;
 
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.minimessage.MiniMessage;
 
 public class Text {
+    // Plain text on purpose: track titles/authors are untrusted, MiniMessage would let them inject click events.
     public static Component literal(String text) {
-        return MiniMessage.miniMessage().deserialize(text);
+        return Component.text(String.valueOf(text));
     }
 
     public static Component empty() {
-        return literal("");
+        return Component.empty();
     }
 }

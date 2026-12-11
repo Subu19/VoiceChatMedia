@@ -3,11 +3,16 @@ package dev.klash.simpleVoiceChatMusic;
 import de.maxhenkel.voicechat.api.BukkitVoicechatService;
 import dev.klash.simpleVoiceChatMusic.audio.MusicManager;
 import dev.klash.simpleVoiceChatMusic.commands.*;
+import dev.klash.simpleVoiceChatMusic.util.Messages;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
+import org.bukkit.util.StringUtil;
 
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.logging.Logger;
 
 public final class SimpleVoiceChatMusic extends JavaPlugin {
@@ -25,6 +30,8 @@ public final class SimpleVoiceChatMusic extends JavaPlugin {
     @Override
     public void onEnable() {
         SimpleVoiceChatMusic.LOGGER = getLogger();
+        saveDefaultConfig();
+        loadMessages();
 
         BukkitVoicechatService service = getServer().getServicesManager().load(BukkitVoicechatService.class);
         if (service != null) {
@@ -32,17 +39,8 @@ public final class SimpleVoiceChatMusic extends JavaPlugin {
             service.registerPlugin(plugin = new VoiceChatPlugin());
         }
 
-        bassboost = new BassboostCommand();
-        kill = new KillCommand();
-        nowplaying = new NowPlayingCommand();
-        pause = new PauseCommand();
-        play = new PlayCommand();
-        queue = new QueueCommand();
-        resume = new ResumeCommand();
-        search = new SearchCommand();
-        skip = new SkipCommand();
-        stop = new StopCommand();
-        volume = new VolumeCommand();
+        // load sources now (not on first /music) so YouTube sign-in instructions show up in the startup log
+        MusicManager.getInstance();
 
         LOGGER.info("Loaded Simple Voice Chat Music!");
     }
@@ -57,68 +55,109 @@ public final class SimpleVoiceChatMusic extends JavaPlugin {
         }
     }
 
-    dev.klash.simpleVoiceChatMusic.commands.Command
-    bassboost, kill, nowplaying, pause, play, queue, resume, search, skip, stop, volume;
+    private final Map<String, dev.klash.simpleVoiceChatMusic.commands.Command> subcommands = Map.ofEntries(
+            Map.entry("play", new PlayCommand()),
+            Map.entry("stop", new StopCommand()),
+            Map.entry("pause", new PauseCommand()),
+            Map.entry("bassboost", new BassboostCommand()),
+            Map.entry("kill", new KillCommand()),
+            Map.entry("playing", new NowPlayingCommand()),
+            Map.entry("queue", new QueueCommand()),
+            Map.entry("resume", new ResumeCommand()),
+            Map.entry("search", new SearchCommand()),
+            Map.entry("skip", new SkipCommand()),
+            Map.entry("volume", new VolumeCommand()),
+            Map.entry("broadcast", new BroadcastCommand())
+    );
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if(label.equalsIgnoreCase("music_register_service")) {
-            if(vcRegistered) {
-                sender.sendMessage("VoiceChat service already registered!");
-            }else {
-                BukkitVoicechatService service = getServer().getServicesManager().load(BukkitVoicechatService.class);
-                if (service != null) {
-                    LOGGER.info("VC Service was not null!");
-                    service.registerPlugin(new VoiceChatPlugin());
-                    sender.sendMessage("VoiceChat service register attempted.");
-                }else {
-                    sender.sendMessage("VoiceChat service was null!");
-                }
-            }
+        String sub = args.length == 0 ? "" : args[0].toLowerCase();
+        if (ADMIN_SUBCOMMANDS.contains(sub)) {
+            // admin commands also work from the console
+            if (!sender.hasPermission(ADMIN_PERMISSION)) Messages.send(sender, "no-permission");
+            else if (sub.equals("reload")) reload(sender);
+            else reconnect(sender);
             return true;
         }
-        if(label.equalsIgnoreCase("music") || label.equalsIgnoreCase("svcmusic")) {
-            if(args.length == 0) {
-                sender.sendMessage("/music <play/stop/pause/bassboost/kill/playing/queue/resume/search/skip/volume>");
-                return true;
-            }else {
-                try {
-                    String[] argsWithoutCommand = new String[args.length - 1];
-                    System.arraycopy(args, 1, argsWithoutCommand, 0, argsWithoutCommand.length);
-                    switch(args[0]) {
-                        case "play":
-                            return play.execute((Player) sender, argsWithoutCommand) >= -1;
-                        case "stop":
-                            return stop.execute((Player) sender, argsWithoutCommand) >= -1;
-                        case "pause":
-                            return pause.execute((Player) sender, argsWithoutCommand) >= -1;
-                        case "bassboost":
-                            return bassboost.execute((Player) sender, argsWithoutCommand) >= -1;
-                        case "kill":
-                            return kill.execute((Player) sender, argsWithoutCommand) >= -1;
-                        case "playing":
-                            return nowplaying.execute((Player) sender, argsWithoutCommand) >= -1;
-                        case "queue":
-                            return queue.execute((Player) sender, argsWithoutCommand) >= -1;
-                        case "resume":
-                            return resume.execute((Player) sender, argsWithoutCommand) >= -1;
-                        case "search":
-                            return search.execute((Player) sender, argsWithoutCommand) >= -1;
-                        case "skip":
-                            return skip.execute((Player) sender, argsWithoutCommand) >= -1;
-                        case "volume":
-                            return volume.execute((Player) sender, argsWithoutCommand) >= -1;
-                        default:
-                            sender.sendMessage("/music <play/stop/pause/bassboost/kill/playing/queue/resume/search/skip/volume>");
-                            return true;
-                    }
-                }catch(Exception e) {
-                    sender.sendMessage("An error occurred while executing the command: " + e.getMessage() + " / " + e);
-                    e.printStackTrace();
-                    return true;
-                }
-            }
+
+        if (!(sender instanceof Player player)) {
+            Messages.send(sender, "player-only");
+            return true;
         }
-        return super.onCommand(sender, command, label, args);
+
+        if (args.length == 0) {
+            dev.klash.simpleVoiceChatMusic.util.Dialogs.panel(player);
+            return true;
+        }
+
+        dev.klash.simpleVoiceChatMusic.commands.Command subcommand = subcommands.get(args[0].toLowerCase());
+        if (subcommand == null) {
+            Messages.send(sender, "usage-commands");
+            return true;
+        }
+
+        try {
+            subcommand.execute(player, Arrays.copyOfRange(args, 1, args.length));
+        } catch (NumberFormatException e) {
+            Messages.send(sender, "invalid-number");
+        } catch (IllegalArgumentException e) {
+            String message = e.getMessage();
+            if (message != null && message.startsWith("Usage: ")) {
+                String usage = message.substring("Usage: ".length());
+                // clicking it types the command, up to the first argument
+                sender.sendMessage(Messages.get("usage", "command", usage).clickEvent(
+                        net.kyori.adventure.text.event.ClickEvent.suggestCommand(usage.replaceFirst(" [<\\[].*$", " "))));
+            } else {
+                Messages.send(sender, "internal-error");
+            }
+        } catch (Exception e) {
+            Messages.send(sender, "internal-error");
+            LOGGER.log(java.util.logging.Level.SEVERE, "Error running /music " + args[0], e);
+        }
+        return true;
+    }
+
+    private static final String ADMIN_PERMISSION = "simplevoicechatmusic.admin";
+    private static final List<String> ADMIN_SUBCOMMANDS = List.of("reload", "reconnect");
+
+    private void loadMessages() {
+        java.io.File file = new java.io.File(getDataFolder(), "messages.yml");
+        if (!file.exists()) saveResource("messages.yml", false);
+        Messages.load(org.bukkit.configuration.file.YamlConfiguration.loadConfiguration(file));
+    }
+
+    /** Re-reads config.yml and messages.yml. Most settings apply at once; music sources are built at startup. */
+    private void reload(CommandSender sender) {
+        reloadConfig();
+        loadMessages();
+        if (VoiceChatPlugin.voicechatServerApi != null) VoiceChatPlugin.createMusicGroup();
+        LOGGER.info(sender.getName() + " reloaded config.yml and messages.yml");
+        Messages.send(sender, "reloaded");
+    }
+
+    /** Hooks into Simple Voice Chat again, for when it loaded after this plugin. */
+    private void reconnect(CommandSender sender) {
+        if (vcRegistered) {
+            Messages.send(sender, "service-already");
+            return;
+        }
+        BukkitVoicechatService service = getServer().getServicesManager().load(BukkitVoicechatService.class);
+        if (service == null) {
+            Messages.send(sender, "service-unavailable");
+            return;
+        }
+        service.registerPlugin(plugin = new VoiceChatPlugin());
+        Messages.send(sender, "service-attempted");
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length != 1) return List.of();
+        List<String> options = new java.util.ArrayList<>(subcommands.keySet());
+        if (!sender.hasPermission("simplevoicechatmusic.broadcast")) options.remove("broadcast");
+        if (sender.hasPermission(ADMIN_PERMISSION)) options.addAll(ADMIN_SUBCOMMANDS);
+        options.sort(null);
+        return StringUtil.copyPartialMatches(args[0], options, new java.util.ArrayList<>());
     }
 }

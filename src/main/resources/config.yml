@@ -1,0 +1,63 @@
+# Spotify app credentials, needed to play open.spotify.com track links.
+# Create an app at https://developer.spotify.com/dashboard. Leave blank to disable Spotify links.
+spotify:
+  client-id: ""
+  client-secret: ""
+
+# YouTube sign-in. Needed when YouTube refuses to play with "This video requires login": almost always
+# on hosted servers (YouTube blocks datacenter IPs), and for many official label / YouTube Music uploads.
+# WARNING: YouTube may ban the account. Use a throwaway Google account, never your main one.
+# 1. set oauth: true, leave the token blank, restart. The console prints "go to https://www.google.com/device
+#    and enter code XXX-XXX-XXX": do that while signed in to the throwaway account.
+# 2. the console then prints a refresh token: paste it into oauth-refresh-token so it survives restarts.
+youtube:
+  oauth: false
+  oauth-refresh-token: ""
+
+# A voice chat group that always exists, like a Discord music channel: join it and play music for everyone in it.
+# Players can still play music in their own groups.
+music-group:
+  enabled: true
+  name: "Music"
+  # leave blank for anyone to join
+  password: ""
+
+# Show the song and its progress in a boss bar at the top of the screen of everyone listening.
+now-playing-bossbar: true
+
+# Most songs that can wait in one group's queue.
+max-queue-size: 100
+
+# Most tracks queued from a single playlist link.
+max-playlist-tracks: 50
+
+# Allow direct http(s) audio links (mp3, m3u, radio streams, ...).
+# Set to false to stop players from making the server fetch arbitrary URLs, including internal network addresses.
+allow-direct-urls: true
+
+# YouTube and SoundCloud are downloaded with the external yt-dlp program, then played from the cache.
+# Install yt-dlp on the server (https://github.com/yt-dlp/yt-dlp#installation) and keep it up to date.
+# Without it they fall back to LavaPlayer, which often fails.
+ytdlp:
+  enabled: true
+  # command name or full path
+  path: yt-dlp
+  # relative to this folder
+  cache-dir: cache
+  # oldest downloads are deleted above this size
+  max-cache-mb: 2048
+  # Netscape-format cookies file (relative to this folder), helps when YouTube demands a login.
+  # Use a throwaway account; yt-dlp rewrites the file.
+  cookies-file: ""
+  timeout-seconds: 600
+  # convert everything to mp3 (needs ffmpeg)
+  convert-to-mp3: false
+  # needed for SoundCloud and other sites that only serve m4a/mp4
+  ffmpeg-path: ffmpeg
+  # more sites to send to yt-dlp, comma separated (e.g. "vimeo.com"). This also lets yt-dlp use its generic
+  # downloader, so only list sites you trust, even if allow-direct-urls is false
+  extra-domains: ""
+  # extra yt-dlp arguments, split on spaces
+  extra-args: ""
+
+# Player-facing text lives in messages.yml, next to this file.

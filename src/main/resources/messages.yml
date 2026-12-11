@@ -1,0 +1,118 @@
+# Everything players see. Every value uses MiniMessage: https://docs.advntr.dev/minimessage/format.html
+# Values the plugin fills in (<song>, <player>, <count>, ...) are inserted as plain text, so song titles
+# can't break the formatting. Delete a key to get the built-in default back; set it to "" to hide it.
+# Restart the server to apply changes.
+
+# Turns the words below into ꜱᴍᴀʟʟ ᴄᴀᴘꜱ. Song titles and player names keep their real spelling.
+small-caps: "true"
+
+# Shown before every chat message. "" for no prefix.
+prefix: "<#a78bfa>♪</#a78bfa> "
+
+# ─── Chat: kept to one short line each. Hover a song for its full title. ───
+# <song> is the short title, <title> the full one; also <artist>, <duration>
+now-playing: "<gray>now playing</gray> <song> <dark_gray><duration></dark_gray>"
+# <player>, <song>, <title>, <artist>, <duration>
+queued: "<gray>queued</gray> <song> <dark_gray>by <player></dark_gray>"
+# <player>, <count>, <total>, <playlist>
+playlist-queued: "<gray>queued</gray> <white><count> songs</white> <dark_gray>by <player></dark_gray>"
+queue-finished: "<dark_gray>queue finished</dark_gray>"
+# <player>
+paused: "<gray>paused</gray> <dark_gray>by <player></dark_gray>"
+resumed: "<gray>resumed</gray> <dark_gray>by <player></dark_gray>"
+skipped: "<gray>skipped</gray> <dark_gray>by <player></dark_gray>"
+stopped: "<gray>stopped</gray> <dark_gray>by <player></dark_gray>"
+killed: "<red>force-stopped</red> <dark_gray>by <player></dark_gray>"
+# <player>, <percent>
+volume-set: "<gray>volume</gray> <white><percent>%</white> <dark_gray>by <player></dark_gray>"
+bass-set: "<gray>bass</gray> <white><percent>%</white> <dark_gray>by <player></dark_gray>"
+broadcast-skip: "<gray>server-wide song skipped</gray> <dark_gray>by <player></dark_gray>"
+broadcast-stop: "<gray>server-wide music stopped</gray> <dark_gray>by <player></dark_gray>"
+
+# ─── Problems: only the player who caused them sees these ───
+no-voicechat: "<red>voice chat is still starting,</red> <gray>try again in a moment</gray>"
+not-connected: "<red>you're not connected to voice chat</red>"
+no-group: "<yellow>join a voice chat group first</yellow>"
+player-only: "<red>only players can use this</red>"
+# <command>. Click it to type it.
+usage: "<gray>try</gray> <white><command></white>"
+usage-commands: "<gray>unknown command,</gray> <click:run_command:'/music'><aqua><u>open the music panel</u></aqua></click>"
+invalid-number: "<red>that needs to be a number</red>"
+internal-error: "<red>something went wrong</red> <dark_gray>(details in the server console)</dark_gray>"
+queue-full: "<red>the queue is full</red>"
+# <reason>
+play-failed: "<red>couldn't play that</red> <dark_gray><reason></dark_gray>"
+play-failed-internal: "<red>couldn't play that</red> <dark_gray>(details in the server console)</dark_gray>"
+track-stuck: "<yellow>song got stuck, skipping</yellow>"
+spotify-failed: "<red>couldn't read that spotify link</red> <dark_gray><reason></dark_gray>"
+download-failed: "<red>couldn't download that</red> <dark_gray><reason></dark_gray>"
+broadcast-no-permission: "<red>you can't broadcast music</red>"
+nothing-playing: "<gray>nothing is playing</gray>"
+# <query>
+no-matches: "<gray>nothing found for</gray> <white><query></white>"
+no-permission: "<red>you don't have permission for that</red>"
+
+# ─── Admin ───
+reloaded: "<green>reloaded config.yml and messages.yml</green> <dark_gray>(youtube, yt-dlp and direct-link settings need a restart)</dark_gray>"
+service-already: "<yellow>already connected to voice chat</yellow>"
+service-attempted: "<green>connected to voice chat</green>"
+service-unavailable: "<red>can't find simple voice chat, is it installed?</red>"
+
+# ─── Above the hotbar ───
+# <query>
+loading: "<gray>finding</gray> <white><query></white><gray>…</gray>"
+dialog-need-query: "<yellow>type a song name or link first</yellow>"
+
+# ─── Boss bar at the top of the screen while a song plays (turn off in config.yml) ───
+# <title> (shortened), <artist>, <position>, <duration>
+bossbar: "<white><title></white> <dark_gray>·</dark_gray> <gray><position> / <duration></gray>"
+bossbar-paused: "<yellow>⏸</yellow> <gray><title></gray> <dark_gray>·</dark_gray> <dark_gray><position> / <duration></dark_gray>"
+
+# ─── Menus (no prefix) ───
+# <group>
+dialog-panel-title: "<#a78bfa>♪</#a78bfa> <white>music</white> <dark_gray>·</dark_gray> <gray><group></gray>"
+# <title> (shortened), <artist>, <position>, <duration>
+dialog-now-playing: "<white><title></white><newline><gray><artist></gray> <dark_gray>· <position> / <duration></dark_gray>"
+dialog-now-paused: "<gray><title></gray><newline><yellow>paused</yellow> <dark_gray>· <position> / <duration></dark_gray>"
+dialog-nothing-playing: "<gray>nothing playing</gray><newline><dark_gray>type a song below</dark_gray>"
+# <title> (shortened); <count> songs after it
+dialog-up-next: "<dark_gray>next:</dark_gray> <gray><title></gray>"
+dialog-up-next-more: "<dark_gray>next:</dark_gray> <gray><title></gray> <dark_gray>+<count></dark_gray>"
+dialog-query: "song or link"
+dialog-play: "<green>▶ play</green>"
+dialog-play-tooltip: "<gray>play the top result</gray>"
+dialog-search: "<aqua>⌕ search</aqua>"
+dialog-search-tooltip: "<gray>pick from the top results</gray>"
+dialog-queue: "☰ queue"
+dialog-sound: "♫ sound"
+dialog-pause: "<yellow>⏸ pause</yellow>"
+dialog-resume: "<green>▶ resume</green>"
+dialog-skip: "⏭ skip"
+dialog-stop: "<red>⏹ stop</red>"
+dialog-stop-tooltip: "<gray>stop and clear the queue</gray>"
+dialog-close: "<gray>close</gray>"
+dialog-back: "<gray>back</gray>"
+
+dialog-sound-title: "<white>♫ sound</white>"
+dialog-volume: "volume"
+dialog-bass: "bass boost"
+dialog-apply: "<green>apply</green>"
+
+# <query>
+dialog-search-title: "<white>⌕</white> <gray><query></gray>"
+# <title> (shortened); the tooltip has the full <title>, <artist>, <duration>
+dialog-search-entry: "<white><title></white>"
+dialog-search-entry-tooltip: "<white><title></white><newline><gray><artist></gray><newline><dark_gray><duration></dark_gray>"
+
+# <count>
+dialog-queue-title: "<white>☰ queue</white> <dark_gray><count></dark_gray>"
+dialog-queue-empty: "<gray>the queue is empty</gray>"
+# <index>, <title> (shortened), <artist>, <duration>
+dialog-queue-entry: "<dark_gray><index></dark_gray>  <white><title></white> <dark_gray><duration></dark_gray>"
+# <count>
+dialog-queue-more: "<dark_gray>+<count> more</dark_gray>"
+
+dialog-kill-title: "<red>force-stop?</red>"
+dialog-kill-body: "<gray>only if the music is stuck and stop doesn't work. listeners may hear a short burst of noise.</gray>"
+dialog-kill-yes: "<red>force-stop</red>"
+dialog-kill-no: "<gray>cancel</gray>"

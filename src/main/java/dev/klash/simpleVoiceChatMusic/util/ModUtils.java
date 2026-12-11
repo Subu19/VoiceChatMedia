@@ -1,15 +1,12 @@
 package dev.klash.simpleVoiceChatMusic.util;
 
-import com.mojang.brigadier.context.CommandContext;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrackInfo;
 import de.maxhenkel.voicechat.api.Group;
 import de.maxhenkel.voicechat.api.VoicechatConnection;
 import dev.klash.simpleVoiceChatMusic.VoiceChatPlugin;
 import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.format.NamedTextColor;
-import net.kyori.adventure.text.format.Style;
-import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
 import java.net.MalformedURLException;
@@ -18,33 +15,39 @@ import java.util.concurrent.TimeUnit;
 
 public class ModUtils {
 
-    public static Component hyperlink(String string, String url) {
-        return Text.literal(string)
-                .clickEvent(ClickEvent.openUrl(url));
-    }
+    private static final int CHAT_TITLE_LENGTH = 32;
 
+    /** A short title for chat; hovering shows the full title, artist and length. No link: chat stays clean. */
     public static Component trackInfo(AudioTrackInfo track) {
-        return trackInfo(track, false);
+        String title = title(track);
+        Component hover = Text.literal(title).color(NamedTextColor.WHITE)
+                .append(Component.newline())
+                .append(Text.literal(artist(track)).color(NamedTextColor.GRAY))
+                .append(Component.newline())
+                .append(Text.literal(formatMMSS(track.length)).color(NamedTextColor.DARK_GRAY));
+        return Text.literal(shorten(title, CHAT_TITLE_LENGTH))
+                .color(NamedTextColor.AQUA)
+                .hoverEvent(HoverEvent.showText(hover));
     }
 
-    public static Component trackInfo(AudioTrackInfo track, boolean longFormat) {
-       Component text = Text.literal(track.title)
-           .style(Style.style(NamedTextColor.AQUA)
-                   .clickEvent(ClickEvent.openUrl(track.uri)))
-           .append(Text.literal(" by ").style(Style.empty()))
-           .append(Text.literal(track.author).style(
-               Style.empty().color(NamedTextColor.AQUA))
-           );
+    public static String title(AudioTrackInfo track) {
+        return track.title == null || track.title.isBlank() ? "Unknown title" : track.title.strip();
+    }
 
-       // if long format, add more track data
-       if (longFormat) {
-           text.append(Text.literal(" [" + formatMMSS(track.length) + "]").style(Style.empty()));
-       }
+    public static String artist(AudioTrackInfo track) {
+        return track.author == null || track.author.isBlank() ? "Unknown artist" : track.author.strip();
+    }
 
-       return text;
+    /** Cuts to at most max characters, ending in "…". */
+    public static String shorten(String text, int max) {
+        String s = text.strip();
+        return s.length() <= max ? s : s.substring(0, max - 1).stripTrailing() + "…";
     }
 
     public static String formatMMSS(long millis) {
+        // radio streams report an unknown (absurdly long) duration
+        if (millis >= TimeUnit.DAYS.toMillis(1)) return "live";
+
         String seconds = Long.valueOf(TimeUnit.MILLISECONDS.toSeconds(millis) -
                     TimeUnit.MINUTES.toSeconds(TimeUnit.MILLISECONDS.toMinutes(millis))).toString();
 
@@ -80,34 +83,21 @@ public class ModUtils {
     public static CheckPlayerGroup checkPlayerGroup(Player source) {
 
         if (VoiceChatPlugin.voicechatServerApi == null) {
-            source.sendMessage(
-                () -> Text.literal("VoiceChat API connection has not been established yet! Please try again later.")
-            );
-            return null;
-        }
-
-        if (source == null) {
-            source.sendMessage(
-                () -> Text.literal("This command is player only!")
-            );
+            Messages.send(source, "no-voicechat");
             return null;
         }
 
         VoicechatConnection connection = VoiceChatPlugin.voicechatServerApi.getConnectionOf(source.getUniqueId());
 
         if (connection == null) {
-            source.sendMessage(
-                () -> Text.literal("You are not connected to voice chat!")
-            );
+            Messages.send(source, "not-connected");
             return null;
         }
 
         Group group = connection.getGroup();
 
         if (group == null) {
-            source.sendMessage(
-                () -> Text.literal("You're not in a group! Just use spotify smh..")
-            );
+            Messages.send(source, "no-group");
             return null;
         }
         CheckPlayerGroup result = new CheckPlayerGroup(source, group);

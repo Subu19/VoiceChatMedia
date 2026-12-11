@@ -5,79 +5,74 @@ import com.sedmelluq.discord.lavaplayer.tools.FriendlyException;
 import com.sedmelluq.discord.lavaplayer.track.AudioPlaylist;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
 import dev.klash.simpleVoiceChatMusic.SimpleVoiceChatMusic;
+import dev.klash.simpleVoiceChatMusic.util.Dialogs;
+import dev.klash.simpleVoiceChatMusic.util.Messages;
 import dev.klash.simpleVoiceChatMusic.util.ModUtils;
-import dev.klash.simpleVoiceChatMusic.util.Text;
-import net.kyori.adventure.text.Component;
-import net.kyori.adventure.text.event.ClickEvent;
-import net.kyori.adventure.text.format.Style;
 import org.bukkit.entity.Player;
 
 import java.util.List;
-import java.util.Objects;
 import java.util.logging.Level;
 
 public class SearchLoadHandler implements AudioLoadResultHandler {
 
     protected final Player source;
     protected final GroupManager group;
+    protected final String query;
 
     public SearchLoadHandler(Player source, GroupManager group) {
+        this(source, group, "");
+    }
+
+    public SearchLoadHandler(Player source, GroupManager group, String query) {
         this.source = source;
         this.group = group;
+        this.query = query == null ? "" : query;
     }
 
     @Override
     public void trackLoaded(AudioTrack track) {
-        group.enqueueSong(track);
+        GroupManager.EnqueueResult result = group.enqueueSong(track);
+        if (result == GroupManager.EnqueueResult.FULL) {
+            Messages.send(source, "queue-full");
+            return;
+        }
+        // if it started right away, TrackScheduler's "Now playing" says it all
+        if (result == GroupManager.EnqueueResult.STARTED) return;
 
         if (source != null) {
-            this.group.broadcast(
-                    Text.literal(Objects.requireNonNull(source).getName())
-                            .append(Text.literal(" queued "))
-                            .append(ModUtils.trackInfo(track.getInfo(), true))
-            );
+            this.group.broadcast(Messages.get("queued",
+                    "player", source.getName(),
+                    "song", ModUtils.trackInfo(track.getInfo()),
+                    "duration", ModUtils.formatMMSS(track.getDuration())));
         }
     }
 
     @Override
     public void playlistLoaded(AudioPlaylist playlist) {
-        // if over 10, trim
-        List<AudioTrack> loaded = playlist.getTracks().subList(0, 5);
+        List<AudioTrack> loaded = playlist.getTracks().subList(0, Math.min(8, playlist.getTracks().size()));
 
-        if (source != null) {
-            // get all titles and create one large string
-            Component text = Text.literal("Found " + loaded.size() + " results: \n");
-
-            for (AudioTrack track : loaded) {
-                 text = text.append(Text.literal("  - "))
-                    .append(ModUtils.trackInfo(track.getInfo(), true))
-                    .append(Text.literal("\n"))
-                    .append(Text.literal("    "))
-                    .append(Text.literal("[Click to add to queue]").style(
-                        Style.empty().clickEvent(ClickEvent.runCommand("/music play \"" + track.getIdentifier() + "\""))
-                    ))
-                    .append(Text.literal("\n\n"));
-            }
-
-            source.sendMessage(text);
+        if (loaded.isEmpty()) {
+            noMatches();
+            return;
         }
+        if (source != null) Dialogs.searchResults(source, query.isBlank() ? "your search" : query, loaded);
     }
 
     @Override
     public void noMatches() {
-        if (source != null) {
-            source.sendMessage(() -> Text.literal("No matches found!"));
-        }
+        Messages.send(source, "no-matches", "query", query.isBlank() ? "that" : query);
     }
 
     @Override
     public void loadFailed(FriendlyException exception) {
         if (!exception.severity.equals(FriendlyException.Severity.COMMON)) {
             SimpleVoiceChatMusic.LOGGER.log(Level.WARNING, "Failed to load track from query", exception);
+            Messages.send(source, "play-failed-internal");
+            return;
         }
 
-        if (source != null) {
-            source.sendMessage(() -> Text.literal(exception.severity == FriendlyException.Severity.COMMON ? "Failed to load track: " + exception.getMessage() : "Track failed to load! Check server logs for more information"));
-        }
+        String message = String.valueOf(exception.getMessage());
+        String line = message.lines().filter(l -> !l.isBlank()).findFirst().orElse("unknown error");
+        Messages.send(source, "play-failed", "reason", line.length() > 200 ? line.substring(0, 197) + "..." : line);
     }
 }

@@ -4,7 +4,7 @@ import dev.klash.simpleVoiceChatMusic.SimpleVoiceChatMusic;
 import dev.klash.simpleVoiceChatMusic.audio.GroupManager;
 import dev.klash.simpleVoiceChatMusic.audio.MusicManager;
 import dev.klash.simpleVoiceChatMusic.util.ModUtils;
-import dev.klash.simpleVoiceChatMusic.util.Text;
+import dev.klash.simpleVoiceChatMusic.util.Messages;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
@@ -17,7 +17,7 @@ public class ResumeCommand implements Command {
 
         Bukkit.getScheduler().runTask(SimpleVoiceChatMusic.get(), () -> {
             GroupManager gm = MusicManager.getInstance().getGroup(result.group(), result.source().getServer());
-            gm.broadcast(Text.literal("Playback resumed by " + result.source().getName()));
+            gm.broadcast(Messages.get("resumed", "player", result.source().getName()));
             gm.getPlayer().setPaused(false);
         });
 

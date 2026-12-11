@@ -1,151 +1,65 @@
 package dev.klash.simpleVoiceChatMusic.audio;
 
-import java.io.IOException;
-import java.util.ArrayList;
-import java.util.List;
-
-import com.google.gson.Gson;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import io.github.cdimascio.dotenv.Dotenv;
-import okhttp3.Credentials;
-import okhttp3.FormBody;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.RequestBody;
-import okhttp3.Response;
+import com.google.gson.JsonParser;
+import dev.klash.simpleVoiceChatMusic.SimpleVoiceChatMusic;
+import org.bukkit.configuration.file.FileConfiguration;
+
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Base64;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class SpotifyHandler {
 
-    // Load environment variables with dotenv.
-    //private static final Dotenv dotenv = Dotenv.load();
-    private static final String CLIENT_ID = "YOUR CLIENT ID";
-    private static final String CLIENT_SECRET = "YOUR SECRET";
+    // id is restricted to alphanumerics so user input can't alter the API URL; also matches /intl-xx/ links
+    private static final Pattern TRACK_URL = Pattern.compile("open\\.spotify\\.com/(?:intl-[A-Za-z-]+/)?track/([A-Za-z0-9]+)");
+    private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
-    private static final String AUTH_URL = "https://accounts.spotify.com/api/token";
-    private static final String TRACK_ENDPOINT = "https://api.spotify.com/v1/tracks/";
-    private static final OkHttpClient httpClient = new OkHttpClient();
-
-
-     //Extracts the Spotify track ID from a given Spotify URL.
-
-    public static String extractTrackId(String spotifyUrl) {
-        if (spotifyUrl != null && spotifyUrl.contains("open.spotify.com/track/")) {
-            String[] parts = spotifyUrl.split("open.spotify.com/track/");
-            if (parts.length > 1) {
-                String idAndMore = parts[1];
-                // Remove any parameters after '?'
-                return idAndMore.split("\\?")[0];
-            }
-        }
-        return null;
+    /** Returns the track id if the input is a Spotify track link, otherwise null. */
+    public static String extractTrackId(String input) {
+        Matcher matcher = TRACK_URL.matcher(input);
+        return matcher.find() ? matcher.group(1) : null;
     }
 
-
-     //Obtains an access token using the Spotify Client Credentials flow.
-    public static String getAccessToken() throws IOException {
-        String credentials = Credentials.basic(CLIENT_ID, CLIENT_SECRET);
-        RequestBody body = new FormBody.Builder()
-                .add("grant_type", "client_credentials")
-                .build();
-
-        Request request = new Request.Builder()
-                .url(AUTH_URL)
-                .post(body)
-                .header("Authorization", credentials)
-                .build();
-
-        try (Response response = httpClient.newCall(request).execute()) {
-            if (!response.isSuccessful()) {
-                throw new IOException("Unexpected code " + response);
-            }
-            String responseBody = response.body().string();
-            return extractToken(responseBody);
+    /** Looks the track up on Spotify and returns "title artist1 artist2..." for a YouTube search. */
+    // shortcut: fetches a fresh token per lookup, cache it (expires_in) if Spotify rate-limits you
+    public static String fetchSearchQuery(String trackId) throws IOException, InterruptedException {
+        FileConfiguration config = SimpleVoiceChatMusic.get().getConfig();
+        String clientId = config.getString("spotify.client-id", "");
+        String clientSecret = config.getString("spotify.client-secret", "");
+        if (clientId.isBlank() || clientSecret.isBlank()) {
+            throw new IOException("Spotify links are not set up on this server (spotify.client-id / client-secret in config.yml).");
         }
+
+        String basic = Base64.getEncoder().encodeToString((clientId + ":" + clientSecret).getBytes(StandardCharsets.UTF_8));
+        JsonObject token = send(HttpRequest.newBuilder(URI.create("https://accounts.spotify.com/api/token"))
+                .header("Authorization", "Basic " + basic)
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString("grant_type=client_credentials")));
+
+        JsonObject track = send(HttpRequest.newBuilder(URI.create("https://api.spotify.com/v1/tracks/" + trackId))
+                .header("Authorization", "Bearer " + token.get("access_token").getAsString()));
+
+        StringBuilder query = new StringBuilder(track.get("name").getAsString());
+        for (JsonElement artist : track.getAsJsonArray("artists")) {
+            query.append(' ').append(artist.getAsJsonObject().get("name").getAsString());
+        }
+        return query.toString();
     }
 
-    //Using gson to parse JSON cause screw natively doing it that sucks
-    private static String extractToken(String json) {
-        // Look for "access_token":"<token>"
-        int tokenIndex = json.indexOf("access_token");
-        if (tokenIndex == -1) return null;
-        int colonIndex = json.indexOf(":", tokenIndex) + 1;
-        int firstQuote = json.indexOf("\"", colonIndex);
-        int secondQuote = json.indexOf("\"", firstQuote + 1);
-        return json.substring(firstQuote + 1, secondQuote);
-    }
-
-
-    //gets the track information from webAPI
-    public static TrackInfo fetchTrackInfo(String trackId) throws IOException {
-        String accessToken = getAccessToken();
-        Request request = new Request.Builder()
-                .url(TRACK_ENDPOINT + trackId)
-                .header("Authorization", "Bearer " + accessToken)
-                .build();
-
-        try (Response response = httpClient.newCall(request).execute()) {
-            if (!response.isSuccessful()) {
-                throw new IOException("Unexpected code " + response);
-            }
-            String jsonResponse = response.body().string();
-            String title = parseTitle(jsonResponse);
-            String[] artists = parseArtists(jsonResponse);
-            return new TrackInfo(title, artists);
+    private static JsonObject send(HttpRequest.Builder request) throws IOException, InterruptedException {
+        HttpResponse<String> response = HTTP.send(request.timeout(Duration.ofSeconds(10)).build(), HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() != 200) {
+            throw new IOException("Spotify returned HTTP " + response.statusCode());
         }
-    }
-
-
-    private static String parseTitle(String json) {
-        Gson gson = new Gson();
-        JsonObject root = gson.fromJson(json, JsonObject.class);
-        // The track's name is at the root level.
-        if (root.has("name"))
-            return root.get("name").getAsString();
-        return "Unknown Title";
-    }
-
-    private static String[] parseArtists(String json) {
-        Gson gson = new Gson();
-        JsonObject root = gson.fromJson(json, JsonObject.class);
-        if (root.has("artists")) {
-            List<String> names = new ArrayList<>();
-            for (var artistElement : root.getAsJsonArray("artists")) {
-                JsonObject artistObj = artistElement.getAsJsonObject();
-                if (artistObj.has("name"))
-                    names.add(artistObj.get("name").getAsString());
-            }
-            return names.toArray(new String[0]);
-        }
-        return new String[]{"Unknown Artist"};
-    }
-
-
-    //variables that hold track info to send it to youtube-source
-    public static class TrackInfo {
-        private final String title;
-        private final String[] artists;
-
-        public TrackInfo(String title, String[] artists) {
-            this.title = title;
-            this.artists = artists;
-        }
-
-        public String getTitle() {
-            return title;
-        }
-
-        public String[] getArtists() {
-            return artists;
-        }
-
-        //returns a combined search query (title and artist names) suitable for a youtube search.
-        public String getCombinedQuery() {
-            return title + " " + String.join(" ", artists);
-        }
-
-        @Override
-        public String toString() {
-            return "TrackInfo{title='" + title + "', artists=" + String.join(", ", artists) + "}";
-        }
+        return JsonParser.parseString(response.body()).getAsJsonObject();
     }
 }

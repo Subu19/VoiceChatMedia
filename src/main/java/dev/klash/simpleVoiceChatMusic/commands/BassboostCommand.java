@@ -11,7 +11,7 @@ import dev.klash.simpleVoiceChatMusic.SimpleVoiceChatMusic;
 import dev.klash.simpleVoiceChatMusic.audio.GroupManager;
 import dev.klash.simpleVoiceChatMusic.audio.MusicManager;
 import dev.klash.simpleVoiceChatMusic.util.ModUtils;
-import dev.klash.simpleVoiceChatMusic.util.Text;
+import dev.klash.simpleVoiceChatMusic.util.Messages;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
@@ -19,13 +19,14 @@ import static dev.klash.simpleVoiceChatMusic.util.ModUtils.checkPlayerGroup;
 
 public class BassboostCommand implements Command {
     public int execute(Player player, String[] args) throws Exception {
-        float bass = Float.parseFloat(args[0]);
+        if (args.length == 0) throw new IllegalArgumentException("Usage: /music bassboost <0-200>");
+        int bass = Math.clamp(Long.parseLong(args[0]), 0, 200);
         ModUtils.CheckPlayerGroup result = checkPlayerGroup(player);
         if (result == null) return 1;
 
         Bukkit.getScheduler().runTask(SimpleVoiceChatMusic.get(), () -> {
             GroupManager gm = MusicManager.getInstance().getGroup(result.group(), result.source().getServer());
-            gm.broadcast(Text.literal("Bassboost set to " + bass + "% by " + player.getName()));
+            gm.broadcast(Messages.get("bass-set", "percent", bass, "player", player.getName()));
             gm.setBassBoost(bass);
         });
 

@@ -9,22 +9,27 @@ import de.maxhenkel.voicechat.api.VoicechatConnection;
 import de.maxhenkel.voicechat.api.audiochannel.StaticAudioChannel;
 import dev.klash.simpleVoiceChatMusic.SimpleVoiceChatMusic;
 import dev.klash.simpleVoiceChatMusic.VoiceChatPlugin;
-import dev.klash.simpleVoiceChatMusic.util.Text;
+import dev.klash.simpleVoiceChatMusic.util.Messages;
+import dev.klash.simpleVoiceChatMusic.util.ModUtils;
+import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Server;
 import org.bukkit.entity.Player;
+import org.bukkit.scheduler.BukkitTask;
 
 import java.nio.ByteBuffer;
 import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.logging.Level;
 
 import static dev.klash.simpleVoiceChatMusic.util.Constants.BASS_BOOST;
 
 public class GroupManager {
-    private final Group group;
+    private final Group group; // null = broadcast to everyone connected to voice chat
     private final AudioPlayer lavaplayer;
     private final Server server;
     private final BlockingQueue<AudioTrack> queue;
@@ -33,6 +38,12 @@ public class GroupManager {
     private final ConcurrentHashMap<UUID, StaticAudioChannel> connections = new ConcurrentHashMap<>();
     private final MutableAudioFrame currentFrame;
     private final EqualizerFactory equalizer = new EqualizerFactory();
+    private final AtomicBoolean cleanedUp = new AtomicBoolean(false);
+
+    // main thread only
+    private final BossBar bossBar = BossBar.bossBar(Component.empty(), 0f, BossBar.Color.PURPLE, BossBar.Overlay.PROGRESS);
+    private final Set<UUID> bossBarViewers = new HashSet<>();
+    private BukkitTask bossBarTask = null;
 
     private ScheduledFuture<?> audioFrameSendingTask = null;
     private ScheduledFuture<?> playerTrackingTask = null;
@@ -51,7 +62,7 @@ public class GroupManager {
         this.server = server;
         this.lavaplayer = player;
         this.currentFrame = new MutableAudioFrame();
-        this.settingsStore = GroupSettingsManager.getGroup(group);
+        this.settingsStore = GroupSettingsManager.getGroup(MusicManager.keyOf(group));
 
         // apply EQ
         this.lavaplayer.setFilterFactory(this.equalizer);
@@ -61,8 +72,7 @@ public class GroupManager {
         ByteBuffer buffer = ByteBuffer.allocate(1024);
         currentFrame.setBuffer(buffer);
 
-        // todo: max queue size
-        this.queue = new LinkedBlockingQueue<>();
+        this.queue = new LinkedBlockingQueue<>(Math.max(1, SimpleVoiceChatMusic.get().getConfig().getInt("max-queue-size", 100)));
 
         // register events
         player.addListener(new TrackScheduler(this));
@@ -70,6 +80,10 @@ public class GroupManager {
         // schedule task
         startGroupTracking();
         startAudioFrameSending();
+
+        if (SimpleVoiceChatMusic.get().isEnabled() && SimpleVoiceChatMusic.get().getConfig().getBoolean("now-playing-bossbar", true)) {
+            this.bossBarTask = Bukkit.getScheduler().runTaskTimer(SimpleVoiceChatMusic.get(), this::updateBossBar, 1L, 20L);
+        }
 
         // restore settings
         this.setVolume(this.settingsStore.volume);
@@ -100,16 +114,30 @@ public class GroupManager {
                 return;
             }
 
-            if (lavaplayer.provide(this.currentFrame)) {
-                for (StaticAudioChannel channel : connections.values()) {
-                    channel.send(this.currentFrame.getData());
+            try {
+                if (lavaplayer.provide(this.currentFrame)) {
+                    for (StaticAudioChannel channel : connections.values()) {
+                        channel.send(this.currentFrame.getData());
+                    }
                 }
+            } catch (RuntimeException e) {
+                // an uncaught exception would cancel the fixed-rate task forever
+                SimpleVoiceChatMusic.LOGGER.log(Level.WARNING, "Failed to send audio frame", e);
             }
         }, 1000L, 20L, TimeUnit.MILLISECONDS);
     }
 
     private void startGroupTracking() {
         this.playerTrackingTask = executorService.scheduleAtFixedRate(() -> {
+            try {
+                trackGroupMembers();
+            } catch (RuntimeException e) {
+                SimpleVoiceChatMusic.LOGGER.log(Level.WARNING, "Failed to update group members", e);
+            }
+        }, 0L, 100L, TimeUnit.MILLISECONDS);
+    }
+
+    private void trackGroupMembers() {
             if (VoiceChatPlugin.voicechatServerApi == null) return;
 
             HashSet<UUID> uuids = new HashSet<>();
@@ -119,7 +147,7 @@ public class GroupManager {
 
                 if (playerConnection == null || !playerConnection.isConnected()) continue;
                 Group playerGroup = playerConnection.getGroup();
-                if (playerGroup == null || playerGroup.getId() != this.group.getId()) continue;
+                if (this.group != null && (playerGroup == null || !playerGroup.getId().equals(this.group.getId()))) continue;
 
                 uuids.add(serverPlayer.getUniqueId());
 
@@ -148,8 +176,8 @@ public class GroupManager {
 
             // clean up if no players
             if (this.connections.isEmpty()) {
-                SimpleVoiceChatMusic.LOGGER.log(Level.INFO, "Group {} is now empty. Cleaning up...", this.group.getName());
-                this.cleanup();
+                SimpleVoiceChatMusic.LOGGER.info((this.group == null ? "Broadcast" : "Group " + this.group.getName()) + " is now empty. Cleaning up...");
+                this.cleanup(false);
             }
 
             // stop if no songs queued
@@ -158,17 +186,22 @@ public class GroupManager {
             //     this.audioFrameSendingTask.cancel(false);
             //     this.audioFrameSendingTask = null;
             // }
-        }, 0L, 100L, TimeUnit.MILLISECONDS);
     }
 
-    public boolean enqueueSong(AudioTrack track) {
-        // noInterrupt true => false return if smth already playing
-        //                     true return if nothing playing
-        if (!lavaplayer.startTrack(track, true)) {
-            return this.queue.offer(track);
+    /** Whether the track started immediately, joined the queue, or was rejected because the queue is full. */
+    public enum EnqueueResult { STARTED, QUEUED, FULL }
+
+    public EnqueueResult enqueueSong(AudioTrack track) {
+        // a load can finish after this manager was cleaned up; hand the track to the group's live manager
+        if (cleanedUp.get()) {
+            GroupManager live = MusicManager.getInstance().getGroup(group, server);
+            return live != this ? live.enqueueSong(track) : EnqueueResult.FULL;
         }
 
-        return true;
+        // noInterrupt true => false return if smth already playing
+        //                     true return if nothing playing
+        if (lavaplayer.startTrack(track, true)) return EnqueueResult.STARTED;
+        return this.queue.offer(track) ? EnqueueResult.QUEUED : EnqueueResult.FULL;
     }
 
     public BlockingQueue<AudioTrack> getQueue() {
@@ -187,8 +220,8 @@ public class GroupManager {
             if (track != null) {
                 this.startAudioFrameSending();
             } else {
-                // no more songs to play, so quit
-                this.cleanup();
+                // no more songs to play, so quit and say goodbye
+                this.cleanup(true);
             }
         });
     }
@@ -198,6 +231,9 @@ public class GroupManager {
     }
 
     public void broadcast(Component text) {
+        // scheduling on a disabled plugin throws, which used to abort shutdown cleanup
+        if (!SimpleVoiceChatMusic.get().isEnabled()) return;
+        if (Messages.isBlank(text)) return;
         // execute on main thread
         Bukkit.getScheduler().runTask(SimpleVoiceChatMusic.get(), ()->{
             Player[] players = server.getOnlinePlayers().stream().filter(
@@ -210,13 +246,55 @@ public class GroupManager {
         });
     }
 
-    public void cleanup() {
-        this.broadcast(Text.literal("No more songs to play."));
+    /** Shows the song and its progress at the top of the screen of everyone listening. Runs every second. */
+    private void updateBossBar() {
+        AudioTrack track = cleanedUp.get() ? null : lavaplayer.getPlayingTrack();
+        Set<UUID> listeners = track == null ? Set.of() : connections.keySet();
+
+        for (var it = bossBarViewers.iterator(); it.hasNext(); ) {
+            UUID uuid = it.next();
+            if (listeners.contains(uuid)) continue;
+            Player player = Bukkit.getPlayer(uuid);
+            if (player != null) player.hideBossBar(bossBar);
+            it.remove();
+        }
+        if (cleanedUp.get()) {
+            if (bossBarTask != null) bossBarTask.cancel();
+            return;
+        }
+        if (track == null) return;
+
+        boolean paused = lavaplayer.isPaused();
+        long duration = track.getDuration();
+        boolean live = duration <= 0 || duration >= TimeUnit.DAYS.toMillis(1);
+        bossBar.name(Messages.raw(paused ? "bossbar-paused" : "bossbar",
+                "title", ModUtils.shorten(ModUtils.title(track.getInfo()), 40),
+                "artist", ModUtils.artist(track.getInfo()),
+                "position", ModUtils.formatMMSS(track.getPosition()),
+                "duration", ModUtils.formatMMSS(duration)));
+        bossBar.progress(live ? 1f : Math.clamp((float) track.getPosition() / duration, 0f, 1f));
+        bossBar.color(paused ? BossBar.Color.YELLOW : BossBar.Color.PURPLE);
+
+        for (UUID uuid : listeners) {
+            if (bossBarViewers.contains(uuid)) continue;
+            Player player = Bukkit.getPlayer(uuid);
+            if (player == null) continue;
+            player.showBossBar(bossBar);
+            bossBarViewers.add(uuid);
+        }
+    }
+
+    /** @param announce whether to tell the listeners the queue finished, rather than just tearing down */
+    public void cleanup(boolean announce) {
+        if (!cleanedUp.compareAndSet(false, true)) return;
+        if (announce) this.broadcast(Messages.get("queue-finished"));
         if (this.audioFrameSendingTask != null) this.audioFrameSendingTask.cancel(true);
         this.lavaplayer.destroy();
-        MusicManager.getInstance().deleteGroup(this.group);
+        MusicManager.getInstance().deleteGroup(this.group, this);
         if (this.playerTrackingTask != null) this.playerTrackingTask.cancel(false);
         this.executorService.shutdown();
+        // otherwise the boss bar task tidies up on its next run; on plugin disable it won't get one
+        if (Bukkit.isPrimaryThread()) updateBossBar();
     }
 
     public void setBassBoost(float percentage) {
