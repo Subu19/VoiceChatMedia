@@ -33,9 +33,9 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 
 /**
- * /screen (also /video, /cinema, /movie): the cinema, separate from /music. Admins build screens (select, create,
- * remove, list, test); players play YouTube videos on the nearest one (play, pause, resume, seek, stop), or
- * right-click a screen for its control panel. Select a wall like with a WorldEdit wand: left-click one corner block,
+ * The cinema, separate from /music. Players: /video (also /cinema, /movie, /screen) opens the nearest screen's
+ * controls, or play, pause, resume, seek, stop on it; or right-click a screen. Admins: /vcm screen select, create,
+ * remove, list, test (routed here by VoiceChatMedia; /video still accepts them, the pre-/vcm habit). Select a wall like with a WorldEdit wand: left-click one corner block,
  * right-click the opposite one.
  */
 public class ScreenCommand implements Command, Listener {
@@ -43,8 +43,7 @@ public class ScreenCommand implements Command, Listener {
     public static final String PLAY_PERMISSION = "voicechatmedia.screen.play";
     public static final List<String> ADMIN_ACTIONS = List.of("create", "list", "remove", "select", "test");
     public static final List<String> PLAY_ACTIONS = List.of("pause", "play", "resume", "seek", "stop");
-    private static final String USAGE = "Usage: /screen <play <link or search> | pause | resume | seek <1:23 | +10 | -10> | stop>";
-    private static final String ADMIN_USAGE = "Usage: /screen <select | create <name> | remove <name> | list | test <name> | play | pause | resume | seek | stop>";
+    private static final String USAGE = "Usage: /video <play <link or search> | pause | resume | seek <1:23 | +10 | -10> | stop>";
 
     private record Corner(Block block, BlockFace face) {
     }
@@ -105,8 +104,8 @@ public class ScreenCommand implements Command, Listener {
                 return 0;
             }
             String rest = String.join(" ", Arrays.copyOfRange(args, 1, args.length)).strip();
-            if (action.equals("play") && rest.isEmpty()) throw new IllegalArgumentException("Usage: /screen play <YouTube link or search>");
-            if (action.equals("seek") && rest.isEmpty()) throw new IllegalArgumentException("Usage: /screen seek <1:23 | 1:02:30 | +10 | -10>");
+            if (action.equals("play") && rest.isEmpty()) throw new IllegalArgumentException("Usage: /video play <YouTube or Twitch link, or search>");
+            if (action.equals("seek") && rest.isEmpty()) throw new IllegalArgumentException("Usage: /video seek <1:23 | 1:02:30 | +10 | -10>");
             control(context, screen, action, rest);
             return 0;
         }
@@ -117,7 +116,7 @@ public class ScreenCommand implements Command, Listener {
                 Messages.send(context, on ? "screen-select-on" : "screen-select-off");
             }
             case "create" -> {
-                if (args.length != 2) throw new IllegalArgumentException("Usage: /screen create <name>");
+                if (args.length != 2) throw new IllegalArgumentException("Usage: /vcm screen create <name>");
                 Corner[] corners = selecting.get(context.getUniqueId());
                 if (corners == null || corners[0] == null || corners[1] == null) {
                     Messages.send(context, "screen-no-selection");
@@ -133,20 +132,20 @@ public class ScreenCommand implements Command, Listener {
                 Messages.send(context, "screen-created", "name", screen.name(), "width", screen.width(), "height", screen.height());
             }
             case "remove" -> {
-                if (args.length != 2) throw new IllegalArgumentException("Usage: /screen remove <name>");
+                if (args.length != 2) throw new IllegalArgumentException("Usage: /vcm screen remove <name>");
                 Messages.send(context, screens.remove(args[1]) ? "screen-removed" : "screen-not-found", "name", args[1]);
             }
             case "list" -> {
                 if (screens.all().isEmpty()) Messages.send(context, "screen-list-empty");
                 for (Screen screen : screens.all()) {
                     ScreenPlayer player = screens.player(screen);
-                    AudioTrack track = player == null ? null : player.track();
+                    com.sedmelluq.discord.lavaplayer.track.AudioTrackInfo info = player == null ? null : player.info();
                     Messages.send(context, "screen-list-entry", "name", screen.name(), "width", screen.width(), "height", screen.height(),
-                            "playing", track == null ? "-" : ModUtils.shorten(ModUtils.title(track.getInfo()), 40));
+                            "playing", info == null ? "-" : ModUtils.shorten(ModUtils.title(info), 40));
                 }
             }
             case "test" -> {
-                if (args.length != 2) throw new IllegalArgumentException("Usage: /screen test <name>");
+                if (args.length != 2) throw new IllegalArgumentException("Usage: /vcm screen test <name>");
                 Screen screen = screens.get(args[1]);
                 if (screen == null) {
                     Messages.send(context, "screen-not-found", "name", args[1]);
@@ -155,7 +154,7 @@ public class ScreenCommand implements Command, Listener {
                 screen.publish(testPattern(screen, screens));
                 Messages.send(context, "screen-test", "name", screen.name());
             }
-            default -> throw new IllegalArgumentException(admin ? ADMIN_USAGE : USAGE);
+            default -> throw new IllegalArgumentException(USAGE);
         }
         return 0;
     }
@@ -175,8 +174,7 @@ public class ScreenCommand implements Command, Listener {
             return;
         }
         ScreenPlayer playing = screens.player(screen);
-        AudioTrack track = playing == null ? null : playing.track();
-        if (track == null) {
+        if (playing == null || playing.info() == null) {
             Messages.send(player, "screen-nothing-playing");
             return;
         }
@@ -189,7 +187,7 @@ public class ScreenCommand implements Command, Listener {
             case "seek" -> {
                 long to;
                 try {
-                    to = parseTime(arg, track.getPosition());
+                    to = parseTime(arg, playing.position());
                 } catch (NumberFormatException e) {
                     Messages.send(player, "screen-bad-time");
                     return;
@@ -198,7 +196,7 @@ public class ScreenCommand implements Command, Listener {
                     Messages.send(player, "screen-cant-seek");
                     return;
                 }
-                tell(screen, player, "screen-seeked", "position", ModUtils.formatMMSS(Math.clamp(to, 0, track.getDuration())));
+                tell(screen, player, "screen-seeked", "position", ModUtils.formatMMSS(Math.clamp(to, 0, playing.info().length)));
             }
             case "stop" -> {
                 playing.close();
@@ -216,6 +214,10 @@ public class ScreenCommand implements Command, Listener {
             return;
         }
         String query = ModUtils.parseTrackId(input.strip());
+        if (YtDlp.isTwitch(query)) {
+            playTwitch(player, screen, query);
+            return;
+        }
         if (!ytDlp.canStream(query)) {
             Messages.send(player, "screen-youtube-only");
             return;
@@ -243,6 +245,29 @@ public class ScreenCommand implements Command, Listener {
                 },
                 () -> main.accept(() -> Messages.send(player, "screen-no-matches")),
                 error -> main.accept(() -> Messages.send(player, "screen-load-failed", "reason", YtDlp.reason(error)))));
+    }
+
+    /** Twitch: looked up with yt-dlp (off the main thread), then streamed by the screen's own TwitchSession. */
+    private static void playTwitch(Player player, Screen screen, String url) {
+        VoiceChatMedia plugin = VoiceChatMedia.get();
+        Messages.actionBar(player, "loading", "query", ModUtils.shorten(url, 100));
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            YtDlp.TwitchInfo info;
+            try {
+                info = MusicManager.getInstance().ytDlp.twitchInfo(url);
+            } catch (Exception e) {
+                if (plugin.isEnabled()) Bukkit.getScheduler().runTask(plugin, () -> Messages.send(player, "screen-load-failed", "reason", YtDlp.reason(e)));
+                return;
+            }
+            if (!plugin.isEnabled()) return;
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                Screens screens = plugin.screens;
+                if (screens.get(screen.name()) != screen) return; // removed meanwhile
+                screens.playerFor(screen).play(info);
+                tell(screen, player, "screen-started", "title", ModUtils.shorten(info.title(), 60),
+                        "duration", ModUtils.formatMMSS(info.durationMs()));
+            });
+        });
     }
 
     /** Tells everyone near the screen (and whoever did it) what happened. */

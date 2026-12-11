@@ -99,6 +99,11 @@ public class SourceCheck {
             deleteTree(cache);
             System.exit(ok ? 0 : 1);
         }
+        if (joined.startsWith("--twitch")) {
+            boolean ok = twitch(joined.substring("--twitch".length()).trim(), cache);
+            deleteTree(cache);
+            System.exit(ok ? 0 : 1);
+        }
         if (joined.equals("--install")) {
             installerSelfCheck();
             installCheck(cache);
@@ -290,6 +295,31 @@ public class SourceCheck {
         boolean ok = result.audioFrames() >= 500 && result.videoFrames() >= 100 && result.invalidBytes() == 0 && seeked;
         System.out.println(ok ? "PASS  stream: audio and video both play, and seeking works"
                 : "FAIL  stream: expected >= 500 audio frames, >= 100 video frames, 0 invalid bytes, position 1:30-1:35 after the seek and >= 20 frames after it");
+        return ok;
+    }
+
+    /** A Twitch link on a virtual screen: sound and picture from one pipe, the sound waiting for the first frame. */
+    private static boolean twitch(String url, Path cache) throws Exception {
+        Path tools = Path.of(env("TOOLS_DIR", cache.resolve("bin").toString()));
+        ToolInstaller installer = new ToolInstaller(tools, ToolInstaller.Platform.current());
+        Path ytdlp = installer.ensure(ToolInstaller.Tool.YTDLP), ffmpeg = installer.ensure(ToolInstaller.Tool.FFMPEG), deno = installer.ensure(ToolInstaller.Tool.DENO);
+        YtDlp ytDlp = new YtDlp(new YtDlp.Options(true, ytdlp == null ? "yt-dlp" : ytdlp.toString(), cache, 2048, "", 600, false,
+                ffmpeg == null ? "ffmpeg" : ffmpeg.toString(), "", "", deno == null ? "" : deno.toString()));
+        expect(YtDlp.isTwitch(url), "not a Twitch link: " + url);
+        AudioPlayerManager manager = createManager(cache, ytDlp);
+        int seconds = 45;
+        Path pngs = Files.createDirectories(Path.of(env("PNG_DIR", cache.resolve("frames").toString())));
+        VideoCheck.TwitchResult r = VideoCheck.twitch(manager, ytDlp, url, seconds, pngs);
+        System.out.printf("twitch: \"%s\" (%s)%n", r.title(), r.live() ? "live" : "not live");
+        System.out.printf("sound: %d Opus frames (%.1f s), first after %d ms; clock %d ms%n", r.opusFrames(), r.opusFrames() * 0.02, r.firstAudioMs(), r.positionMs());
+        System.out.printf("video: %d frames (%.1f fps once started), first after %d ms, %d invalid map bytes%n", r.videoFrames(),
+                r.firstVideoMs() < 0 ? 0 : r.videoFrames() * 1000.0 / (seconds * 1000 - r.firstVideoMs()), r.firstVideoMs(), r.invalidBytes());
+        manager.shutdown();
+        ytDlp.shutdown();
+        boolean ok = r.opusFrames() >= 500 && r.videoFrames() >= 100 && r.invalidBytes() == 0
+                && r.firstVideoMs() >= 0 && r.firstAudioMs() >= r.firstVideoMs() - 50;
+        System.out.println(ok ? "PASS  twitch: sound and picture play, and the sound started with the picture"
+                : "FAIL  twitch: expected >= 500 Opus frames, >= 100 video frames, 0 invalid bytes, sound not before the picture");
         return ok;
     }
 

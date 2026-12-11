@@ -91,13 +91,17 @@ public final class VoiceChatMedia extends JavaPlugin {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        boolean screen = command.getName().equalsIgnoreCase("screen");
+        String name = command.getName().toLowerCase();
         String sub = args.length == 0 ? "" : args[0].toLowerCase();
-        if (!screen && ADMIN_SUBCOMMANDS.contains(sub)) {
-            // admin commands also work from the console
+        // /vcm reload|reconnect, and the pre-4.0 /music reload|reconnect; these also work from the console
+        if ((name.equals("vcm") || name.equals("music")) && ADMIN_SUBCOMMANDS.contains(sub)) {
             if (!sender.hasPermission(ADMIN_PERMISSION)) Messages.send(sender, "no-permission");
             else if (sub.equals("reload")) reload(sender);
             else reconnect(sender);
+            return true;
+        }
+        if (name.equals("vcm") && !sub.equals("screen")) {
+            Messages.send(sender, "vcm-usage");
             return true;
         }
 
@@ -106,8 +110,18 @@ public final class VoiceChatMedia extends JavaPlugin {
             return true;
         }
 
-        if (screen) {
-            run(player, SCREEN, args, "/screen");
+        if (name.equals("vcm")) {
+            // /vcm screen <action ...>: building screens
+            String[] rest = Arrays.copyOfRange(args, 1, args.length);
+            if (rest.length == 0 || !ScreenCommand.ADMIN_ACTIONS.contains(rest[0].toLowerCase())) {
+                Messages.send(sender, "vcm-usage");
+                return true;
+            }
+            run(player, SCREEN, rest, "/vcm screen");
+            return true;
+        }
+        if (name.equals("video")) {
+            run(player, SCREEN, args, "/video");
             return true;
         }
 
@@ -163,6 +177,7 @@ public final class VoiceChatMedia extends JavaPlugin {
         reloadConfig();
         loadMessages();
         if (VoiceChatPlugin.voicechatServerApi != null) VoiceChatPlugin.createMusicGroup();
+        if (screens != null) screens.reload();
         LOGGER.info(sender.getName() + " reloaded config.yml and messages.yml");
         Messages.send(sender, "reloaded");
     }
@@ -184,25 +199,30 @@ public final class VoiceChatMedia extends JavaPlugin {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (command.getName().equalsIgnoreCase("screen")) {
-            if (args.length == 1) {
-                List<String> actions = new java.util.ArrayList<>(ScreenCommand.PLAY_ACTIONS);
-                if (sender.hasPermission(ScreenCommand.PERMISSION)) actions.addAll(ScreenCommand.ADMIN_ACTIONS);
-                actions.sort(null);
-                return StringUtil.copyPartialMatches(args[0], actions, new java.util.ArrayList<>());
-            }
+        String name = command.getName().toLowerCase();
+        if (name.equals("video")) {
+            if (args.length == 1) return StringUtil.copyPartialMatches(args[0], ScreenCommand.PLAY_ACTIONS, new java.util.ArrayList<>());
             if (args.length == 2 && args[0].equalsIgnoreCase("seek")) return StringUtil.copyPartialMatches(args[1], List.of("+10", "-10", "0:00"), new java.util.ArrayList<>());
-            if (args.length == 2 && List.of("remove", "test").contains(args[0].toLowerCase()) && screens != null
-                    && sender.hasPermission(ScreenCommand.PERMISSION)) {
+            return List.of();
+        }
+        if (name.equals("vcm")) {
+            List<String> options = new java.util.ArrayList<>();
+            if (sender.hasPermission(ADMIN_PERMISSION)) options.addAll(ADMIN_SUBCOMMANDS);
+            boolean builder = sender.hasPermission(ScreenCommand.PERMISSION);
+            if (builder) options.add("screen");
+            if (args.length == 1) return StringUtil.copyPartialMatches(args[0], options.stream().sorted().toList(), new java.util.ArrayList<>());
+            if (!builder || !args[0].equalsIgnoreCase("screen")) return List.of();
+            if (args.length == 2) return StringUtil.copyPartialMatches(args[1], ScreenCommand.ADMIN_ACTIONS, new java.util.ArrayList<>());
+            if (args.length == 3 && List.of("remove", "test").contains(args[1].toLowerCase()) && screens != null) {
                 List<String> names = screens.all().stream().map(dev.klash.voiceChatMedia.video.Screen::name).sorted().toList();
-                return StringUtil.copyPartialMatches(args[1], names, new java.util.ArrayList<>());
+                return StringUtil.copyPartialMatches(args[2], names, new java.util.ArrayList<>());
             }
             return List.of();
         }
         if (args.length != 1) return List.of();
         List<String> options = new java.util.ArrayList<>(subcommands.keySet());
         if (!sender.hasPermission("voicechatmedia.broadcast")) options.remove("broadcast");
-        if (sender.hasPermission(ADMIN_PERMISSION)) options.addAll(ADMIN_SUBCOMMANDS);
+        // reload and reconnect still work here (pre-4.0 habit) but live under /vcm now
         options.sort(null);
         return StringUtil.copyPartialMatches(args[0], options, new java.util.ArrayList<>());
     }

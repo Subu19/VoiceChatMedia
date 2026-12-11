@@ -96,13 +96,17 @@ public final class Dialogs {
      */
     public static void screen(Player player, Screen screen) {
         ScreenPlayer playing = VoiceChatMedia.get().screens.player(screen);
-        AudioTrack track = playing == null ? null : playing.track();
-        boolean paused = track != null && playing.paused();
+        AudioTrackInfo info = playing == null ? null : playing.info();
+        boolean paused = info != null && playing.paused();
+        boolean seekable = info != null && playing.seekable();
 
-        Component status = track == null
+        Component status = info == null
                 ? Messages.raw("dialog-screen-idle")
                 : Messages.raw(playing.loading() ? "dialog-screen-loading" : paused ? "dialog-now-paused" : "dialog-now-playing",
-                playing(track, PANEL_TITLE_LENGTH));
+                "title", ModUtils.shorten(ModUtils.title(info), PANEL_TITLE_LENGTH),
+                "artist", ModUtils.shorten(ModUtils.artist(info), PANEL_TITLE_LENGTH),
+                "position", ModUtils.formatMMSS(playing.position()),
+                "duration", ModUtils.formatMMSS(info.length));
         List<DialogBody> body = List.of(DialogBody.item(new ItemStack(Material.PAINTING))
                 .description(DialogBody.plainMessage(status, WIDTH - 40))
                 .showTooltip(false)
@@ -110,9 +114,9 @@ public final class Dialogs {
 
         List<DialogInput> inputs = new ArrayList<>();
         inputs.add(DialogInput.text("query", Messages.raw("dialog-screen-query")).width(WIDTH).maxLength(256).build());
-        if (track != null && track.isSeekable()) {
+        if (seekable) {
             inputs.add(DialogInput.text("time", Messages.raw("dialog-screen-time")).width(WIDTH).maxLength(16)
-                    .initial(ModUtils.formatMMSS(track.getPosition())).build());
+                    .initial(ModUtils.formatMMSS(playing.position())).build());
         }
 
         BiConsumer<Player, String[]> act = (p, command) -> {
@@ -126,8 +130,8 @@ public final class Dialogs {
             if (query.isEmpty()) Messages.actionBar(p, "dialog-need-query");
             else act.accept(p, new String[]{"play", query});
         }));
-        if (track != null) {
-            if (track.isSeekable()) {
+        if (info != null) {
+            if (seekable) {
                 buttons.add(button("dialog-screen-go", "dialog-screen-go-tooltip", (view, p) -> {
                     act.accept(p, new String[]{"seek", Objects.requireNonNullElse(view.getText("time"), "")});
                     screen(p, screen);

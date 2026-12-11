@@ -33,7 +33,8 @@ import java.util.logging.Logger;
 public final class Messages {
     private static final MiniMessage MINI = MiniMessage.miniMessage();
     private static final Logger LOGGER = Logger.getLogger("VoiceChatMedia");
-    private static final Map<String, String> TEMPLATES = new ConcurrentHashMap<>();
+    // replaced whole on reload, so messages sent from other threads meanwhile never see a half-loaded set
+    private static volatile Map<String, String> TEMPLATES = new ConcurrentHashMap<>();
     private static final Set<String> WARNED = ConcurrentHashMap.newKeySet();
     // the bundled messages.yml is the one source of defaults, so the file and the code can't drift
     private static final Map<String, String> DEFAULTS = readDefaults();
@@ -51,24 +52,26 @@ public final class Messages {
             throw new IllegalStateException("Couldn't read the bundled messages.yml", e);
         }
         TEMPLATES.putAll(defaults);
-        applySmallCaps();
+        applySmallCaps(TEMPLATES);
         return defaults;
     }
 
     /** Reads the server's messages.yml. Missing keys keep their built-in default. */
     public static void load(FileConfiguration config) {
-        TEMPLATES.clear();
+        Map<String, String> templates = new ConcurrentHashMap<>();
         for (Map.Entry<String, String> entry : DEFAULTS.entrySet()) {
-            TEMPLATES.put(entry.getKey(), config.getString(entry.getKey(), entry.getValue()));
+            String value = config.getString(entry.getKey(), entry.getValue());
+            if (value != null) templates.put(entry.getKey(), value);
         }
-        applySmallCaps();
+        applySmallCaps(templates);
+        TEMPLATES = templates;
     }
 
     private static final String SMALL_CAPS = "ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ";
 
-    private static void applySmallCaps() {
-        if (!Boolean.parseBoolean(TEMPLATES.get("small-caps"))) return;
-        TEMPLATES.replaceAll((key, template) -> key.equals("small-caps") ? template : smallCaps(template));
+    private static void applySmallCaps(Map<String, String> templates) {
+        if (!Boolean.parseBoolean(templates.get("small-caps"))) return;
+        templates.replaceAll((key, template) -> key.equals("small-caps") ? template : smallCaps(template));
     }
 
     /**

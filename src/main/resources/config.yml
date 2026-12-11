@@ -64,8 +64,9 @@ ytdlp:
   # extra yt-dlp arguments, split on spaces
   extra-args: ""
 
-# The cinema: YouTube videos on walls of maps, separate from /music. Admins build screens (/screen select, then
-# /screen create <name>); players right-click one (or /screen play <link>) to play, pause, skip around and stop.
+# The cinema: YouTube videos and Twitch streams on walls of maps, separate from /music. Admins build screens
+# (/vcm screen select, then /vcm screen create <name>); players right-click one (or /video near it) to play, pause,
+# skip around and stop. /vcm reload applies these to the next video.
 # The sound comes from the screen through Simple Voice Chat, so everyone nearby hears it.
 video:
   # frames per second, at most 20. 10 halves the bandwidth.

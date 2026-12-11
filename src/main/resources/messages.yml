@@ -53,23 +53,24 @@ no-matches: "<gray>nothing found for</gray> <white><query></white>"
 no-permission: "<red>you don't have permission for that</red>"
 
 # ─── Admin ───
-reloaded: "<green>reloaded config.yml and messages.yml</green> <dark_gray>(youtube, yt-dlp and direct-link settings need a restart)</dark_gray>"
+vcm-usage: "<gray>admin:</gray> <white>/vcm reload</white><gray>,</gray> <white>/vcm reconnect</white><gray>,</gray> <white>/vcm screen</white> <gray><select | create <name> | remove <name> | list | test <name>></gray>"
+reloaded: "<green>reloaded config.yml and messages.yml</green> <dark_gray>(youtube, yt-dlp and direct-link settings need a restart; videos playing keep their settings)</dark_gray>"
 service-already: "<yellow>already connected to voice chat</yellow>"
 service-attempted: "<green>connected to voice chat</green>"
 service-unavailable: "<red>can't find simple voice chat, is it installed?</red>"
 
-# ─── Screens (/screen) ───
+# ─── Screens (/video for players, /vcm screen for admins) ───
 # <name>, <width>, <height>
-screen-select-on: "<gray>selecting a screen:</gray> <white>left-click</white> <gray>one corner of the wall,</gray> <white>right-click</white> <gray>the opposite corner, then</gray> <white>/screen create <name></white>"
+screen-select-on: "<gray>selecting a screen:</gray> <white>left-click</white> <gray>one corner of the wall,</gray> <white>right-click</white> <gray>the opposite corner, then</gray> <white>/vcm screen create <name></white>"
 screen-select-off: "<gray>stopped selecting</gray>"
 # <corner> (1 or 2), <x>, <y>, <z>
 screen-corner: "<gray>corner <corner> at</gray> <white><x> <y> <z></white>"
-screen-no-selection: "<yellow>select the wall first:</yellow> <white>/screen select</white><gray>, then left- and right-click two opposite corners</gray>"
-screen-created: "<green>screen</green> <white><name></white> <green>built</green> <dark_gray><width>×<height> maps · players right-click it or use /screen play</dark_gray>"
+screen-no-selection: "<yellow>select the wall first:</yellow> <white>/vcm screen select</white><gray>, then left- and right-click two opposite corners</gray>"
+screen-created: "<green>screen</green> <white><name></white> <green>built</green> <dark_gray><width>×<height> maps · players right-click it or use /video</dark_gray>"
 # <name>
 screen-removed: "<gray>screen</gray> <white><name></white> <gray>removed</gray>"
 screen-not-found: "<red>no screen called</red> <white><name></white>"
-screen-list-empty: "<gray>no screens yet:</gray> <white>/screen select</white><gray>, then</gray> <white>/screen create <name></white>"
+screen-list-empty: "<gray>no screens yet:</gray> <white>/vcm screen select</white><gray>, then</gray> <white>/vcm screen create <name></white>"
 # <name>, <width>, <height>, <playing>
 screen-list-entry: "<white><name></white> <dark_gray><width>×<height> ·</dark_gray> <gray><playing></gray>"
 screen-test: "<gray>test pattern on</gray> <white><name></white>"
@@ -81,7 +82,7 @@ screen-not-flat: "<red>both corners must be clicked on the same side of one flat
 screen-blocked: "<red>there's no room:</red> <gray>every map needs a solid block behind it and free space in front</gray>"
 screen-none-near: "<yellow>no screen near you</yellow> <dark_gray>· walk up to one, or right-click it</dark_gray>"
 screen-nothing-playing: "<gray>nothing is playing on this screen</gray>"
-screen-youtube-only: "<yellow>screens play YouTube:</yellow> <gray>a youtube link, or words to search</gray>"
+screen-youtube-only: "<yellow>screens play YouTube and Twitch:</yellow> <gray>a youtube or twitch link, or words to search YouTube</gray>"
 screen-no-ytdlp: "<red>screens need yt-dlp,</red> <gray>which isn't installed yet (see the server log)</gray>"
 screen-no-matches: "<yellow>no video found</yellow>"
 # <reason>
@@ -130,12 +131,12 @@ dialog-skip: "⏭ skip"
 dialog-stop: "<red>⏹ stop</red>"
 dialog-stop-tooltip: "<gray>stop and clear the queue</gray>"
 dialog-close: "<gray>close</gray>"
-# screen controls (right-click a screen, or /screen). <name>
+# screen controls (right-click a screen, or /video). <name>
 dialog-screen-title: "<gold>📺 <name></gold>"
-dialog-screen-idle: "<gray>nothing on yet: paste a YouTube link or type a search, then play</gray>"
+dialog-screen-idle: "<gray>nothing on yet: paste a YouTube or Twitch link or type a search, then play</gray>"
 # <title>, <artist>, <position>, <duration>
 dialog-screen-loading: "<aqua>⏳ loading</aqua> <white><title></white> <dark_gray>· sound and picture start together</dark_gray>"
-dialog-screen-query: "YouTube link or search"
+dialog-screen-query: "YouTube or Twitch link, or search YouTube"
 dialog-screen-time: "Jump to (1:23, 1:02:30, +30, -10)"
 dialog-screen-play-tooltip: "<gray>play this instead of what's on</gray>"
 dialog-screen-go: "<aqua>⤵ go</aqua>"

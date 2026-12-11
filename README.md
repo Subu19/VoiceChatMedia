@@ -2,7 +2,7 @@
 
 _Formerly SimpleVoiceChatMusic, a **port** of the [Simple Voice Chat Music](https://modrinth.com/mod/simple-voice-chat-music) fabric mod._
 
-A cinema for your server: build a screen out of maps, and watch YouTube videos on it together, with the sound coming from the screen through [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat). And separately, music: stream youtube, spotify, soundcloud, bandcamp, vimeo, twitch, mp3, flac, wav, m3u, and more into voice chat groups.
+A cinema for your server: build a screen out of maps, and watch YouTube videos and Twitch streams on it together, with the sound coming from the screen through [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat). And separately, music: stream youtube, spotify, soundcloud, bandcamp, vimeo, twitch, mp3, flac, wav, m3u, and more into voice chat groups.
 Powered by the lightweight [lavaplayer](https://github.com/lavalink-devs/lavaplayer) library.
 
 ## Requirements
@@ -23,16 +23,16 @@ Without yt-dlp the plugin still starts, logs a warning, and uses LavaPlayer for 
 
 ## Cinema
 
-The cinema is separate from `/music`: a screen has its own player, and its sound comes from the screen itself through Simple Voice Chat, so everyone nearby hears it, quieter further away. No group to join. `/screen` also answers to `/video`, `/cinema` and `/movie`.
+The cinema is separate from `/music`: a screen has its own player, and its sound comes from the screen itself through Simple Voice Chat, so everyone nearby hears it, quieter further away. No group to join. Players use `/video` (also `/cinema`, `/movie`, or the old `/screen`); admins build screens with `/vcm screen`.
 
-**Admins build screens** (`voicechatmedia.screen`, op by default): build a wall of solid blocks, run `/screen select`, **left-click** one corner block of the wall and **right-click** the opposite corner (both on the side people will watch from), then `/screen create <name>`. Each block becomes one map. Any size or shape works: the picture always fills the largest 16:9 area of the wall, with black bars around it. A 16:9-ish wall such as 8×5 or 16×9 wastes the least. Run `/screen select` again to stop selecting without creating.
+**Admins build screens** (`voicechatmedia.screen`, op by default): build a wall of solid blocks, run `/vcm screen select`, **left-click** one corner block of the wall and **right-click** the opposite corner (both on the side people will watch from), then `/vcm screen create <name>`. Each block becomes one map. Any size or shape works: the picture always fills the largest 16:9 area of the wall, with black bars around it. A 16:9-ish wall such as 8×5 or 16×9 wastes the least. Run `/vcm screen select` again to stop selecting without creating.
 
-- `/screen list` shows the screens and what's on, `/screen remove <name>` removes one (run it near the screen)
-- `/screen test <name>` shows a colour test pattern in the 16:9 area, so you can see where the picture will be
+- `/vcm screen list` shows the screens and what's on, `/vcm screen remove <name>` removes one (run it near the screen)
+- `/vcm screen test <name>` shows a colour test pattern in the 16:9 area, so you can see where the picture will be
 
-**Players use them** (`voicechatmedia.screen.play`, everyone by default): **right-click the screen** (or type `/screen` near it) for its controls: a box for a YouTube link or search with **play**, a time box (`1:23`, `1:02:30`, `+30`, `-10`) with **go**, and **⏪ 10s**, **10s ⏩**, pause/resume and stop. The same as commands, on the nearest screen: `/screen play <link or search>`, `/screen pause`, `/screen resume`, `/screen seek <time>`, `/screen stop`. Everyone near the screen sees a short line when someone plays, pauses, jumps or stops.
+**Players use them** (`voicechatmedia.screen.play`, everyone by default): **right-click the screen** (or type `/video` near it) for its controls: a box for a YouTube or Twitch link (or a YouTube search) with **play**, a time box (`1:23`, `1:02:30`, `+30`, `-10`) with **go**, and **⏪ 10s**, **10s ⏩**, pause/resume and stop. The same as commands, on the nearest screen: `/video play <link or search>`, `/video pause`, `/video resume`, `/video seek <time>`, `/video stop`. Everyone near the screen sees a short line when someone plays, pauses, jumps or stops.
 
-Sound and picture are both streamed straight from YouTube, nothing saved to disk. When a video starts or you jump to a time, the sound waits until the picture is ready, then both go together: a few seconds for a new video, about a second for a jump. If the picture can't load within 30 s, the sound plays without it. One video per screen; playing another replaces it.
+Sound and picture are both streamed straight from YouTube or Twitch, nothing saved to disk. Twitch works for live channels, past broadcasts and clips; it can't skip around, and pausing a live stream for long may end it. When a video starts or you jump to a time, the sound waits until the picture is ready, then both go together: a few seconds for a new video, about a second for a jump. If the picture can't load within 30 s, the sound plays without it. One video per screen; playing another replaces it.
 
 Streams are fetched fresh for every play, so replays cost bandwidth again, and their links only work from the server's own IP.
 
@@ -45,6 +45,8 @@ Bandwidth: the picture reaches players as map packets, one per changed map per f
 Remove the old jar. On first start `plugins/SimpleVoiceChatMusic/` is moved to `plugins/VoiceChatMedia/`, so your config, messages and cache carry over. Permissions are now `voicechatmedia.*`; the old `simplevoicechatmusic.*` nodes still grant them.
 
 ## Commands
+
+Players need two commands, and each opens a menu on its own: `/music` for music in your voice chat group, `/video` for the nearest screen (see Cinema). Admins use `/vcm`: `/vcm reload`, `/vcm reconnect` and `/vcm screen ...`. The old `/music reload` and `/music reconnect` still work.
 
 String args like `<song>` do not need quotes around them due to this version just joining args instead of using brigadier.
 
@@ -155,8 +157,8 @@ mvn -q test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=dev.kl
 
 Need `voicechatmedia.admin` (op by default). Both also work from the console.
 
-- `/music reload` - re-reads `config.yml` and `messages.yml`. Messages, limits, Spotify keys and the music group apply right away; the boss bar setting applies to groups that start playing afterwards. YouTube sign-in, yt-dlp and `allow-direct-urls` need a server restart.
-- `/music reconnect` - hooks into Simple Voice Chat again if it loaded after this plugin (replaces the old `/music_register_service`).
+- `/vcm reload` - re-reads `config.yml` and `messages.yml`. Messages, limits, Spotify keys and the music group apply right away; the boss bar setting applies to groups that start playing afterwards, and `video.*` to the next video on each screen. YouTube sign-in, yt-dlp and `allow-direct-urls` need a server restart.
+- `/vcm reconnect` - hooks into Simple Voice Chat again if it loaded after this plugin (replaces the old `/music_register_service`).
 
 ## Support
 MrTronMan added spotify for personal use, so if there are any bugs with it, please open an issue!

@@ -115,6 +115,66 @@ public final class VideoCheck {
 
     private static long lastPosition;
 
+    public record TwitchResult(int opusFrames, int videoFrames, long firstAudioMs, long firstVideoMs, long positionMs,
+                               int invalidBytes, boolean live, String title) {
+    }
+
+    /** A Twitch stream on a virtual screen through the real ScreenPlayer and TwitchSession; Opus frames are counted. */
+    @SuppressWarnings("deprecation")
+    public static TwitchResult twitch(AudioPlayerManager manager, YtDlp ytDlp, String url, int seconds, Path pngDir) throws Exception {
+        int[] palette = new int[256];
+        int colours = 0;
+        for (; colours < 256; colours++) {
+            try {
+                java.awt.Color c = MapPalette.getColor((byte) colours);
+                palette[colours] = c.getAlpha() < 128 ? -1 : c.getRGB() & 0xFFFFFF;
+            } catch (IndexOutOfBoundsException end) {
+                break;
+            }
+        }
+        Dither dither = new Dither(java.util.Arrays.copyOf(palette, colours), true);
+        Screen screen = new Screen("twitch", "world", 0, 0, 0, BlockFace.NORTH, 4, 3, new int[12]);
+        byte black = dither.nearest(0, 0, 0);
+
+        YtDlp.TwitchInfo info = ytDlp.twitchInfo(url);
+        java.util.concurrent.atomic.AtomicInteger opus = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicLong firstAudioAt = new java.util.concurrent.atomic.AtomicLong(-1);
+        long start = System.currentTimeMillis();
+        ScreenPlayer player = new ScreenPlayer(manager, ytDlp, screen, dither, black, new VideoSession.Settings(20, 480, 0),
+                frame -> {
+                    if (frame.length == 0) throw new AssertionError("empty Opus frame");
+                    if (opus.getAndIncrement() == 0) firstAudioAt.set(System.currentTimeMillis() - start);
+                },
+                () -> System.out.println("screen player ended"));
+        player.play(info);
+        int video = 0, invalid = 0;
+        long firstVideo = -1;
+        byte[] last = screen.frame();
+        try {
+            while (System.currentTimeMillis() - start < seconds * 1000L) {
+                Thread.sleep(10);
+                byte[] current = screen.frame();
+                if (current == last) continue;
+                last = current;
+                boolean blank = true;
+                for (byte b : current) {
+                    if (b != black) blank = false;
+                    int index = b & 255;
+                    if (index >= colours || palette[index] == -1) invalid++;
+                }
+                if (blank) continue;
+                video++;
+                if (firstVideo < 0) firstVideo = System.currentTimeMillis() - start;
+                if (video == 1 || video == 200) png(current, screen, palette, pngDir.resolve("twitch-" + video + ".png"));
+            }
+        } finally {
+            long position = player.position();
+            player.close();
+            lastPosition = position;
+        }
+        return new TwitchResult(opus.get(), video, firstAudioAt.get(), firstVideo, lastPosition, invalid, info.live(), info.title());
+    }
+
     private static Path png(byte[] pixels, Screen screen, int[] palette, Path file) throws Exception {
         BufferedImage image = new BufferedImage(screen.pixelWidth(), screen.pixelHeight(), BufferedImage.TYPE_INT_RGB);
         for (int i = 0; i < pixels.length; i++) {

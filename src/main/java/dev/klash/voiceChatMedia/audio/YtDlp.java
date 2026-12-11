@@ -234,9 +234,29 @@ public class YtDlp {
      * this server's IP and expires after a few hours. Blocks: never call this on the server thread.
      */
     public String videoUrl(String url, int maxHeight) throws IOException {
-        return lookUp(url, "--format", "bv*", "--format-sort", "vcodec:h264,res:" + maxHeight + ",fps", "--print", "urls")
-                .lines().map(String::strip).filter(l -> l.startsWith("https://"))
+        String line = lookUp(url, "--format", "bv*", "--format-sort", "vcodec:h264,res:" + maxHeight + ",fps",
+                "--print", "%(available_at)s %(url)s")
+                .lines().map(String::strip).filter(l -> l.contains(" https://"))
                 .reduce((first, last) -> last).orElseThrow(() -> new IOException("No video stream"));
+        String[] parts = line.split(" ", 2);
+        waitUntil(parts[0]);
+        return parts[1];
+    }
+
+    /**
+     * YouTube now hands out links that only work from a moment later (yt-dlp prints it as available_at, epoch
+     * seconds); fetching earlier gets HTTP 403. Waits until then.
+     */
+    private static void waitUntil(String availableAt) throws IOException {
+        if (!availableAt.matches("\\d+(\\.\\d+)?")) return; // "NA": no wait needed
+        long wait = (long) (Double.parseDouble(availableAt) * 1000) - System.currentTimeMillis();
+        if (wait <= 0) return;
+        try {
+            Thread.sleep(Math.min(wait, 60_000));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Interrupted while waiting for the stream");
+        }
     }
 
     /** A direct audio stream: its container ("webm" or "m4a"), size in bytes (-1 if unknown) and URL. */
@@ -249,11 +269,12 @@ public class YtDlp {
      * so it is looked up when the track starts playing. Blocks: never call this on the server thread.
      */
     public AudioStream audioStream(String url) throws IOException {
-        String output = lookUp(url, "--format", "bestaudio[ext=webm]/bestaudio[ext=m4a]", "--print", "%(ext)s %(filesize)s %(url)s");
+        String output = lookUp(url, "--format", "bestaudio[ext=webm]/bestaudio[ext=m4a]", "--print", "%(available_at)s %(ext)s %(filesize)s %(url)s");
         for (String line : output.lines().toList().reversed()) {
-            String[] parts = line.strip().split(" ", 3);
-            if (parts.length == 3 && parts[2].startsWith("https://") && (parts[0].equals("webm") || parts[0].equals("m4a"))) {
-                return new AudioStream(parts[0], parts[1].matches("\\d+") ? Long.parseLong(parts[1]) : -1, parts[2]);
+            String[] parts = line.strip().split(" ", 4);
+            if (parts.length == 4 && parts[3].startsWith("https://") && (parts[1].equals("webm") || parts[1].equals("m4a"))) {
+                waitUntil(parts[0]);
+                return new AudioStream(parts[1], parts[2].matches("\\d+") ? Long.parseLong(parts[2]) : -1, parts[3]);
             }
         }
         throw new IOException("No audio stream");
@@ -281,6 +302,67 @@ public class YtDlp {
         if (search.matches()) return !search.group(1).equals("scsearch");
         URI uri = parse(query);
         return uri != null && (isHost(uri, "youtube.com") || isHost(uri, "youtu.be") || isHost(uri, "youtube-nocookie.com"));
+    }
+
+    /** Twitch links (channels, past broadcasts, clips): screens play these through {@link #twitchPipe}. */
+    public static boolean isTwitch(String query) {
+        URI uri = parse(query);
+        return uri != null && isHost(uri, "twitch.tv");
+    }
+
+    /** What a Twitch link is: title, streamer, length (Long.MAX_VALUE when live) and its canonical link. */
+    public record TwitchInfo(String title, String author, long durationMs, String url, boolean live) {
+    }
+
+    /** Looks up a Twitch link (fails for an offline channel). Blocks: never call this on the server thread. */
+    public TwitchInfo twitchInfo(String url) throws IOException {
+        if (!isTwitch(url)) throw new IllegalArgumentException("Not a Twitch link: " + url);
+        awaitTools();
+        List<String> command = new ArrayList<>(List.of(options.path(), "--ignore-config", "--no-warnings", "--no-playlist",
+                "--print", "%(.{title,uploader,channel,duration,webpage_url,is_live})j"));
+        addShared(command, url);
+        String output;
+        lookups.acquireUninterruptibly();
+        try {
+            output = runYtDlp(command, url, OUTPUT_TAIL);
+        } finally {
+            lookups.release();
+        }
+        String line = output.lines().filter(l -> l.startsWith("{")).reduce((a, b) -> b).orElseThrow(() -> new IOException("Nothing found"));
+        com.google.gson.JsonObject json;
+        try {
+            json = com.google.gson.JsonParser.parseString(line).getAsJsonObject();
+        } catch (RuntimeException e) {
+            throw new IOException("Unreadable yt-dlp output", e);
+        }
+        boolean live = json.has("is_live") && json.get("is_live").isJsonPrimitive() && json.get("is_live").getAsBoolean();
+        boolean timed = !live && json.has("duration") && json.get("duration").isJsonPrimitive() && json.getAsJsonPrimitive("duration").isNumber();
+        String author = text(json, "uploader") != null ? text(json, "uploader") : text(json, "channel");
+        String link = text(json, "webpage_url");
+        return new TwitchInfo(text(json, "title") != null ? text(json, "title") : url, author != null ? author : "Twitch",
+                timed ? (long) (json.get("duration").getAsDouble() * 1000) : Long.MAX_VALUE,
+                link != null && isTwitch(link) ? link : url, live);
+    }
+
+    /**
+     * The HLS playlist (or, for a clip, MP4) link of a Twitch stream with sound and picture, at most maxHeight tall.
+     * Only works from this server's IP and expires; ffmpeg reads it through {@code LocalStream}. Blocks.
+     */
+    public String twitchStreamUrl(String url, int maxHeight) throws IOException {
+        if (!isTwitch(url)) throw new IllegalArgumentException("Not a Twitch link: " + url);
+        awaitTools();
+        List<String> command = new ArrayList<>(List.of(options.path(), "--ignore-config", "--no-warnings", "--no-playlist",
+                "--format", "best[height<=" + maxHeight + "]/best", "--print", "urls"));
+        addShared(command, url);
+        String output;
+        lookups.acquireUninterruptibly();
+        try {
+            output = runYtDlp(command, url, OUTPUT_TAIL);
+        } finally {
+            lookups.release();
+        }
+        return output.lines().map(String::strip).filter(l -> l.startsWith("https://"))
+                .reduce((first, last) -> last).orElseThrow(() -> new IOException("No Twitch stream (offline?)"));
     }
 
     /** One video of a resolved query: what the queue shows, and the link to stream it from later. */

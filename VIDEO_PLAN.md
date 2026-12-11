@@ -33,6 +33,14 @@ Sync: at the start and after a seek the sound is held until the first frame is s
 (same stream link) and only restarts ffmpeg. The video follows ScreenPlayer's own clock (timecode of the last sent
 frame, set to the target on seek) because LavaPlayer's position is stale right after a seek. Container test: seek to
 1:30 → picture back in 0.8 s, sound at 1:31 a second after resuming, 19.1 fps.
+**Twitch on screens** (`TwitchSession`): sound and picture come from ONE ffmpeg reading the HLS stream (yt-dlp gives the
+playlist link), so they share a clock: picture on stdout, PCM over a localhost TCP socket, Opus-encoded with
+lavaplayer's bundled encoder. `LocalStream` rewrites HLS playlists so every segment goes through 127.0.0.1 (static
+ffmpeg can't do DNS; yt-dlp's own HLS downloader refuses live streams and falls back to that ffmpeg). No seeking.
+**YouTube `available_at`:** YouTube now issues stream links that 403 until a few seconds later; yt-dlp prints
+`available_at` and we wait until then (this broke YouTube on the VPS).
+VPS test (Hostinger, 8 cores, Debian 13, no cookies), `~/vcm-test/run.sh`: YouTube first sound 7.7 s, 19.8 fps, seek
+picture back in 0.5 s; Twitch (lofigirl live) picture 2.9 s, sound 0.05 s after it, 19.1 fps.
 
 ---
 

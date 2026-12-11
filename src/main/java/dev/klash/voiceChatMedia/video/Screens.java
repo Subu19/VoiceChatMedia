@@ -47,8 +47,8 @@ public final class Screens {
     private final NamespacedKey key;
     private final Map<String, Screen> screens = new ConcurrentHashMap<>();
     private final List<Integer> freeMapIds = new ArrayList<>(); // from removed screens, reused so map_*.dat doesn't grow
-    private final Dither dither;
-    private final byte black;
+    private volatile Dither dither;
+    private volatile byte black;
 
     // sender state, main thread only
     private final Map<String, long[]> sent = new HashMap<>();
@@ -59,8 +59,7 @@ public final class Screens {
         this.plugin = plugin;
         this.file = new File(plugin.getDataFolder(), "screens.yml");
         this.key = new NamespacedKey(plugin, "screen");
-        this.dither = new Dither(palette(), !"none".equalsIgnoreCase(plugin.getConfig().getString("video.dither", "bayer")));
-        this.black = dither.nearest(0, 0, 0);
+        reload();
         load();
         Bukkit.getScheduler().runTaskTimer(plugin, this::send, 1L, 1L);
     }
@@ -77,6 +76,12 @@ public final class Screens {
             }
         }
         return colours.stream().mapToInt(Integer::intValue).toArray();
+    }
+
+    /** Applies config.yml's video.dither (the other video settings are read when used). Videos playing keep theirs. */
+    public void reload() {
+        dither = new Dither(palette(), !"none".equalsIgnoreCase(plugin.getConfig().getString("video.dither", "bayer")));
+        black = dither.nearest(0, 0, 0);
     }
 
     public Dither dither() {

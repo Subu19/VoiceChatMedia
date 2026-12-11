@@ -4,6 +4,7 @@ import com.sedmelluq.discord.lavaplayer.player.AudioPlayer;
 import com.sedmelluq.discord.lavaplayer.player.AudioPlayerManager;
 import com.sedmelluq.discord.lavaplayer.player.event.AudioEventAdapter;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrack;
+import com.sedmelluq.discord.lavaplayer.track.AudioTrackInfo;
 import com.sedmelluq.discord.lavaplayer.track.AudioTrackEndReason;
 import com.sedmelluq.discord.lavaplayer.track.playback.MutableAudioFrame;
 import dev.klash.voiceChatMedia.audio.YtDlp;
@@ -37,6 +38,8 @@ public final class ScreenPlayer {
     // ms into the track of the sound last sent. LavaPlayer's own position reads the old time for a moment after a
     // seek (until a new frame plays), which would throw the video off, so the video follows this instead
     private volatile long clock;
+    private volatile TwitchSession twitch; // set while a Twitch stream plays instead of a LavaPlayer track
+    private volatile AudioTrackInfo twitchInfo;
 
     /**
      * @param sound gets each 20 ms Opus frame
@@ -59,8 +62,15 @@ public final class ScreenPlayer {
             }
 
             @Override
+            public void onTrackException(AudioPlayer p, AudioTrack track, com.sedmelluq.discord.lavaplayer.tools.FriendlyException e) {
+                LOG.warning("Screen " + screen.name + " couldn't play " + track.getInfo().title + ": " + e.getMessage()
+                        + (e.getCause() == null ? "" : " (" + e.getCause().getMessage() + ")"));
+            }
+
+            @Override
             public void onTrackEnd(AudioPlayer p, AudioTrack track, AudioTrackEndReason reason) {
-                if (reason != AudioTrackEndReason.REPLACED) close();
+                // replaced by another video, or stopped to make way for a Twitch stream: not the end
+                if (reason != AudioTrackEndReason.REPLACED && twitch == null) close();
             }
         });
 
@@ -75,6 +85,16 @@ public final class ScreenPlayer {
         // because the track's position (which the video follows) only moves as frames are taken
         sender.scheduleAtFixedRate(() -> {
             try {
+                TwitchSession stream = twitch;
+                if (stream != null) {
+                    if (stream.finished()) {
+                        close();
+                        return;
+                    }
+                    byte[] opus = stream.nextOpus();
+                    if (opus != null) sound.accept(opus);
+                    return;
+                }
                 if (!player.isPaused() && player.getPlayingTrack() != null && player.provide(frame)) {
                     clock = frame.getTimecode();
                     sound.accept(frame.getData());
@@ -87,27 +107,65 @@ public final class ScreenPlayer {
     }
 
     /** Plays this instead of whatever is on. Sound waits for the first frame, so both start together. */
-    public void play(AudioTrack track) {
+    public synchronized void play(AudioTrack track) {
         if (closed) return;
+        stopTwitch();
         clock = 0;
         player.startTrack(track, false);
     }
 
-    public AudioTrack track() {
-        return player.getPlayingTrack();
+    /** Plays a Twitch stream instead of whatever is on (see {@link TwitchSession}). */
+    public synchronized void play(YtDlp.TwitchInfo stream) {
+        if (closed) return;
+        stopTwitch();
+        twitchInfo = new AudioTrackInfo(stream.title(), stream.author(), stream.durationMs(), stream.url(), stream.live(), stream.url());
+        TwitchSession session = new TwitchSession(ytDlp, stream.url(), screen, dither, black, settings);
+        twitch = session;
+        stopVideo();
+        player.stopTrack(); // after twitch is set, so this isn't taken for the end
+        session.start();
+    }
+
+    /** What's on (title, author, length, link), or null. */
+    public AudioTrackInfo info() {
+        if (twitch != null) return twitchInfo;
+        AudioTrack track = player.getPlayingTrack();
+        return track == null ? null : track.getInfo();
+    }
+
+    /** Where it is, in ms. */
+    public long position() {
+        TwitchSession stream = twitch;
+        if (stream != null) return stream.position();
+        AudioTrack track = player.getPlayingTrack();
+        return track == null ? 0 : track.getPosition();
+    }
+
+    /** Whether {@link #seek} works: not for live streams or Twitch. */
+    public boolean seekable() {
+        AudioTrack track = player.getPlayingTrack();
+        return twitch == null && track != null && track.isSeekable();
     }
 
     public boolean paused() {
-        return player.isPaused();
+        TwitchSession stream = twitch;
+        return stream != null ? stream.paused() : player.isPaused();
     }
 
     /** True while the sound waits for the first video frame. */
     public boolean loading() {
+        TwitchSession stream = twitch;
+        if (stream != null) return stream.loading();
         VideoSession session = video;
         return session != null && session.holding();
     }
 
     public void setPaused(boolean paused) {
+        TwitchSession stream = twitch;
+        if (stream != null) {
+            stream.setPaused(paused);
+            return;
+        }
         VideoSession session = video;
         if (session != null) session.cancelHold(); // the player's choice wins over the wait for the video
         player.setPaused(paused);
@@ -118,8 +176,8 @@ public final class ScreenPlayer {
      * was paused it stays paused, showing the new frame. Returns false if this can't seek (live streams).
      */
     public boolean seek(long ms) {
+        if (!seekable()) return false;
         AudioTrack track = player.getPlayingTrack();
-        if (track == null || !track.isSeekable()) return false;
         long target = Math.clamp(ms, 0, Math.max(0, track.getDuration() - 1000));
         boolean wasPaused = player.isPaused() && !loading();
         clock = target;
@@ -135,6 +193,7 @@ public final class ScreenPlayer {
     public void close() {
         if (closed) return;
         closed = true;
+        stopTwitch();
         stopVideo();
         player.destroy();
         sender.shutdownNow();
@@ -148,6 +207,12 @@ public final class ScreenPlayer {
         VideoSession session = new VideoSession(ytDlp, player, track, () -> clock, screen, dither, black, settings);
         video = session;
         session.start(hold);
+    }
+
+    private void stopTwitch() {
+        TwitchSession stream = twitch;
+        twitch = null;
+        if (stream != null) stream.close();
     }
 
     private void stopVideo() {

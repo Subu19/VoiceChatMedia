@@ -4,18 +4,22 @@ main: dev.klash.voiceChatMedia.VoiceChatMedia
 api-version: '26.3'
 authors: [ GavinGoGaming, MrTron ]
 depend: [ voicechat ]
-description: A cinema for your server. Watch YouTube videos together on walls of maps, with the sound in Simple Voice Chat, or just play music in a voice chat group.
+description: A cinema for your server. Watch YouTube videos and Twitch streams together on walls of maps, with the sound in Simple Voice Chat, and play music in voice chat groups.
 commands:
   music:
-    description: Play music and videos in voice chat.
-    usage: /music <...>
+    description: Music in your voice chat group. On its own it opens the music panel.
+    usage: /music [play|search|queue|skip|pause|resume|stop|volume|bassboost|broadcast|kill]
     permission: voicechatmedia.music
     aliases: [ svcmusic ]
-  screen:
-    description: The cinema - play YouTube videos on map screens (admins build them).
-    usage: /screen [play|pause|resume|seek|stop|select|create|remove|list|test]
-    aliases: [video, cinema, movie]
+  video:
+    description: The cinema. On its own it opens the controls of the nearest screen.
+    usage: /video [play|pause|resume|seek|stop]
+    aliases: [cinema, movie, screen]
     permission: voicechatmedia.screen.play
+  vcm:
+    description: VoiceChatMedia admin - reload, reconnect, and building screens.
+    usage: /vcm <reload | reconnect | screen <select|create|remove|list|test>>
+    aliases: [voicechatmedia]
 permissions:
   voicechatmedia.music:
     description: Allows the player to play music and videos in voice chat.
@@ -24,14 +28,14 @@ permissions:
     description: Allows playing to everyone connected to voice chat.
     default: op
   voicechatmedia.screen:
-    description: Allows building and removing screens (/screen select, create, remove, list, test).
+    description: Allows building and removing screens (/vcm screen select, create, remove, list, test).
     default: op
     children: { voicechatmedia.screen.play: true }
   voicechatmedia.screen.play:
-    description: Allows playing, pausing, seeking and stopping videos on screens (/screen, or right-click a screen).
+    description: Allows playing, pausing, seeking and stopping videos on screens (/video, or right-click a screen).
     default: true
   voicechatmedia.admin:
-    description: Allows /music reload and /music reconnect.
+    description: Allows /vcm reload and /vcm reconnect.
     default: op
   # the names before VoiceChatMedia 4.0: granting one still grants the new node
   simplevoicechatmusic.music:
