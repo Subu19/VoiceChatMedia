@@ -128,15 +128,14 @@ public final class TwitchSession {
     /** Runs ffmpeg on the stream: frames into {@link #frames}, sound into {@link #sound}. */
     private void decode() {
         int width = screen.pixelWidth(), height = screen.pixelHeight(), fps = settings.fps();
-        int[] box = screen.videoBox();
+        int scale = settings.pixelSize();
         try {
             String stream = ytDlp.twitchStreamUrl(url, Math.min(settings.maxHeight(), Math.max(360, height)));
             try (LocalStream local = new LocalStream(stream);
                  ServerSocket audioPort = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
                 audioPort.setSoTimeout(60_000);
                 // both outputs start at the stream's time 0: frames repeated / silence added where one starts later
-                String video = String.format(Locale.ROOT, "scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,fps=%d:start_time=0",
-                        box[2], box[3], width, height, fps);
+                String video = settings.filter(screen) + ":start_time=0";
                 Process process = new ProcessBuilder(ytDlp.ffmpegPath(), "-v", "error", "-nostdin", "-i", local.url(),
                         "-map", "0:v:0", "-vf", video, "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1",
                         "-map", "0:a:0", "-af", "aresample=async=1:first_pts=0", "-ac", String.valueOf(CHANNELS), "-ar", String.valueOf(RATE),
@@ -148,12 +147,12 @@ public final class TwitchSession {
                     return;
                 }
                 soundReader = Thread.ofVirtual().start(() -> readSound(audioPort));
-                byte[] rgb = new byte[width * height * 3];
+                byte[] rgb = new byte[width / scale * (height / scale) * 3];
                 int count = 0;
                 try (InputStream in = process.getInputStream()) {
                     while (!closed && in.readNBytes(rgb, 0, rgb.length) == rgb.length) {
                         byte[] out = new byte[width * height];
-                        dither.apply(rgb, width, height, out);
+                        dither.apply(rgb, width / scale, height / scale, scale, out);
                         frames.put(out);
                         count++;
                     }

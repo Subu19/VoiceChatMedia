@@ -38,7 +38,15 @@ public final class Dither {
 
     /** rgb24 (width*height*3 bytes) into out (width*height palette bytes). */
     public void apply(byte[] rgb, int width, int height, byte[] out) {
-        int i = 0;
+        apply(rgb, width, height, 1, out);
+    }
+
+    /**
+     * rgb24 (width*height*3 bytes) into out (width*scale by height*scale palette bytes), each pixel drawn as a
+     * scale x scale block. Repeated pixels compress far better: at 2, map packets are about half the size.
+     */
+    public void apply(byte[] rgb, int width, int height, int scale, byte[] out) {
+        int i = 0, stride = width * scale;
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++, i++) {
                 int r = rgb[i * 3] & 255, g = rgb[i * 3 + 1] & 255, b = rgb[i * 3 + 2] & 255;
@@ -48,7 +56,11 @@ public final class Dither {
                 r = clamp(r + offset);
                 g = clamp(g + offset);
                 b = clamp(b + offset);
-                out[i] = lut[(r >> 3) << 10 | (g >> 3) << 5 | b >> 3];
+                byte colour = lut[(r >> 3) << 10 | (g >> 3) << 5 | b >> 3];
+                for (int dy = 0; dy < scale; dy++) {
+                    int row = (y * scale + dy) * stride + x * scale;
+                    for (int dx = 0; dx < scale; dx++) out[row + dx] = colour;
+                }
             }
         }
     }

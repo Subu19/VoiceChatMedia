@@ -271,7 +271,9 @@ public final class Screens {
         return new VideoSession.Settings(Math.clamp(plugin.getConfig().getInt("video.fps", 20), 1, 20),
                 plugin.getConfig().getInt("video.max-height", 480),
                 // more than this restarts ffmpeg on every frame (see VideoSession's drift limits)
-                Math.clamp(plugin.getConfig().getLong("video.av-offset-ms", 0), -2000, 2000));
+                Math.clamp(plugin.getConfig().getLong("video.av-offset-ms", 0), -2000, 2000),
+                // a power of two, so it divides a map's 128 pixels
+                Integer.highestOneBit(Math.clamp(plugin.getConfig().getInt("video.pixel-size", 2), 1, 4)));
     }
 
     private double range() {

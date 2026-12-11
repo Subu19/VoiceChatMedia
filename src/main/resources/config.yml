@@ -78,6 +78,9 @@ video:
   # per player in busy scenes); past this a player's picture updates less often instead of their ping going up.
   # Lower it if players still lag while watching, raise it if everyone has fast internet.
   max-mbps-per-player: 8
+  # each video pixel is drawn as this many map pixels across: 2 (default) halves the detail and the bandwidth, and
+  # from a few blocks away it looks nearly the same. 1 = full detail, 4 = blocky but very light.
+  pixel-size: 2
   # blocks from the screen within which players get the video at full frame rate and hear it. Every player in
   # range costs the server upload bandwidth (see fps and max-maps), so keep it to the size of your cinema hall
   view-distance: 48
@@ -86,7 +89,8 @@ video:
   # if the picture is ahead of or behind the sound, nudge it here in milliseconds (calibrate once by ear;
   # voice chat adds some delay to the sound, so a positive value is usual)
   av-offset-ms: 0
-  # bayer (stable, recommended) or none
+  # bayer (stable, recommended) or none. none needs about 35% less bandwidth, but smooth areas (sky, walls) show
+  # colour bands
   dither: bayer
 
 # Player-facing text lives in messages.yml, next to this file.

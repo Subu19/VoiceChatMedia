@@ -57,6 +57,12 @@ public final class VideoCheck {
         Screens.pick(versions, sizes, sent, cursor, 1000, order::add);
         if (!order.isEmpty()) throw new AssertionError("nothing changed, but sent " + order);
         System.out.println("PASS  self-check: bandwidth cap");
+        // pixel-size 2: each dithered pixel fills a 2x2 block of the 4x2 output
+        Dither grey = new Dither(new int[]{0x000000, 0xFFFFFF}, false);
+        byte[] out = new byte[8];
+        grey.apply(new byte[]{0, 0, 0, (byte) 255, (byte) 255, (byte) 255}, 2, 1, 2, out);
+        if (!java.util.Arrays.equals(out, new byte[]{0, 0, 1, 1, 0, 0, 1, 1})) throw new AssertionError("scaled: " + java.util.Arrays.toString(out));
+        System.out.println("PASS  self-check: pixel-size");
     }
 
     public record Result(int audioFrames, int videoFrames, long firstAudioMs, long firstVideoMs, long audioMs, int invalidBytes,
@@ -85,7 +91,7 @@ public final class VideoCheck {
         java.util.concurrent.atomic.AtomicInteger audio = new java.util.concurrent.atomic.AtomicInteger();
         java.util.concurrent.atomic.AtomicLong firstAudioAt = new java.util.concurrent.atomic.AtomicLong(-1);
         long start = System.currentTimeMillis();
-        ScreenPlayer player = new ScreenPlayer(manager, ytDlp, screen, dither, black, new VideoSession.Settings(20, 480, 0),
+        ScreenPlayer player = new ScreenPlayer(manager, ytDlp, screen, dither, black, new VideoSession.Settings(20, 480, 0, 2),
                 opus -> {
                     if (audio.getAndIncrement() == 0) firstAudioAt.set(System.currentTimeMillis() - start);
                 },
@@ -170,7 +176,7 @@ public final class VideoCheck {
         java.util.concurrent.atomic.AtomicInteger opus = new java.util.concurrent.atomic.AtomicInteger();
         java.util.concurrent.atomic.AtomicLong firstAudioAt = new java.util.concurrent.atomic.AtomicLong(-1);
         long start = System.currentTimeMillis();
-        ScreenPlayer player = new ScreenPlayer(manager, ytDlp, screen, dither, black, new VideoSession.Settings(20, 480, 0),
+        ScreenPlayer player = new ScreenPlayer(manager, ytDlp, screen, dither, black, new VideoSession.Settings(20, 480, 0, 2),
                 frame -> {
                     if (frame.length == 0) throw new AssertionError("empty Opus frame");
                     if (opus.getAndIncrement() == 0) firstAudioAt.set(System.currentTimeMillis() - start);

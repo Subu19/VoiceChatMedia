@@ -22,7 +22,14 @@ import java.util.logging.Logger;
  * sound simply plays on.
  */
 public final class VideoSession implements Runnable {
-    public record Settings(int fps, int maxHeight, long avOffsetMs) {
+    /** @param pixelSize each video pixel is drawn as pixelSize x pixelSize map pixels (1 = full detail) */
+    public record Settings(int fps, int maxHeight, long avOffsetMs, int pixelSize) {
+        /** ffmpeg's picture: fitted into the screen's 16:9 area and centred, black all around, at 1/pixelSize. */
+        String filter(Screen screen) {
+            int[] box = screen.videoBox();
+            return String.format(Locale.ROOT, "scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,fps=%d",
+                    box[2] / pixelSize, box[3] / pixelSize, screen.pixelWidth() / pixelSize, screen.pixelHeight() / pixelSize, fps);
+        }
     }
 
     private static final Logger LOG = Logger.getLogger("VoiceChatMedia");
@@ -156,10 +163,7 @@ public final class VideoSession implements Runnable {
         int width = screen.pixelWidth(), height = screen.pixelHeight(), fps = settings.fps();
         // after a seek the sound is held at the new time, so like at the start no lead is needed
         long startMs = Math.max(0, clock.getAsLong() + settings.avOffsetMs() + (first || fromSeek ? 0 : STARTUP_LEAD_MS));
-        // fitted into the screen's 16:9 area and centred, black all around
-        int[] box = screen.videoBox();
-        String filter = String.format(Locale.ROOT, "scale=%d:%d:force_original_aspect_ratio=decrease,pad=%d:%d:(ow-iw)/2:(oh-ih)/2,fps=%d",
-                box[2], box[3], width, height, fps);
+        String filter = settings.filter(screen);
         Process process = new ProcessBuilder(ytDlp.ffmpegPath(), "-v", "error", "-nostdin",
                 // the connection idles while paused or while we wait on the pipe, and YouTube may drop it
                 "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_on_network_error", "1", "-reconnect_delay_max", "5",
@@ -173,7 +177,8 @@ public final class VideoSession implements Runnable {
             kill(process);
             return !closed;
         }
-        byte[] rgb = new byte[width * height * 3];
+        int scale = settings.pixelSize();
+        byte[] rgb = new byte[width / scale * (height / scale) * 3];
         try (InputStream in = process.getInputStream()) {
             for (long n = 0; !closed; n++) {
                 if (in.readNBytes(rgb, 0, rgb.length) < rgb.length) {
@@ -214,7 +219,7 @@ public final class VideoSession implements Runnable {
                     continue; // late: drop it, ffmpeg decodes faster than real time and catches up
                 }
                 byte[] out = new byte[width * height];
-                dither.apply(rgb, width, height, out);
+                dither.apply(rgb, width / scale, height / scale, scale, out);
                 screen.publish(out);
                 if (awaitingFrame) {
                     awaitingFrame = false;

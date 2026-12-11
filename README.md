@@ -38,7 +38,7 @@ Streams are fetched fresh for every play, so replays cost bandwidth again, and t
 
 Players within `video.view-distance` blocks get the video at up to `video.fps` (20) and hear it. Players further away see the server's own slow map updates (about 2 a second). If the picture is ahead of or behind the sound, set `video.av-offset-ms` once.
 
-Bandwidth: the picture reaches players as map packets, one per changed map per frame, to every player in range. Compressed, a map is about 3.5 KB in a busy video, so a 7×4 screen at 20 fps wants about 14 Mbit/s per player. That's more than many home connections take steadily, and their ping climbs as packets queue up. So each player gets at most `video.max-mbps-per-player` (8 by default): past that, their picture updates less often (about 10 full frames a second on a 7×4 screen at 8 Mbit/s) instead of their ping going up. Lower it if players still lag while watching; raise it if everyone has fast internet. Your server uploads that much to each viewer, so keep `video.view-distance` to the size of the hall.
+Bandwidth: the picture reaches players as map packets, one per changed map per frame, to every player in range. Compressed, a map is about 3.5 KB in a busy video, so a 7×4 screen at 20 fps wants about 14 Mbit/s per player. That's more than many home connections take steadily, and their ping climbs as packets queue up. So each player gets at most `video.max-mbps-per-player` (8 by default): past that, their picture updates less often (about 10 full frames a second on a 7×4 screen at 8 Mbit/s) instead of their ping going up. Lower it if players still lag while watching; raise it if everyone has fast internet. `video.pixel-size: 2` (the default) draws each video pixel as a 2×2 block, which halves the data per frame and looks nearly the same from a few blocks away; `video.dither: none` saves another third but shows colour bands. Measured on an 8×6 screen: about 115 KB per busy frame at full detail with dither, 60 KB at pixel-size 2, 38 KB at pixel-size 2 without dither. Your server uploads that much to each viewer, so keep `video.view-distance` to the size of the hall.
 
 ## Upgrading from SimpleVoiceChatMusic
 
@@ -124,7 +124,7 @@ Spotify "Integration" does work with this, it uses the Spotify API to get the ti
 - `ytdlp.timeout-seconds` (600), `ytdlp.convert-to-mp3` (false), `ytdlp.cookies-file`, `ytdlp.extra-args`
 - `ytdlp.extra-domains` - more sites to send to yt-dlp. Only list sites you trust: this also enables yt-dlp's generic downloader
 
-- `video.fps` (20), `video.max-mbps-per-player` (8), `video.max-maps` (48), `video.view-distance` (48), `video.max-height` (480), `video.av-offset-ms` (0), `video.dither` (`bayer` or `none`) - see Cinema
+- `video.fps` (20), `video.max-mbps-per-player` (8), `video.pixel-size` (2), `video.max-maps` (48), `video.view-distance` (48), `video.max-height` (480), `video.av-offset-ms` (0), `video.dither` (`bayer` or `none`) - see Cinema
 
 Paper does not add new keys to an existing `config.yml`; the defaults above apply until you copy them in.
 
