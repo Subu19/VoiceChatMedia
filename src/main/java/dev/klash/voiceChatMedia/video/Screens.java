@@ -28,6 +28,7 @@ import org.bukkit.util.BoundingBox;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -51,8 +52,7 @@ public final class Screens {
     private volatile byte black;
 
     // sender state, main thread only
-    private final Map<String, long[]> sent = new HashMap<>();
-    private final Map<String, Set<UUID>> viewers = new HashMap<>();
+    private final Map<UUID, Viewer> viewers = new HashMap<>();
     private final Map<String, ScreenPlayer> players = new ConcurrentHashMap<>();
 
     public Screens(VoiceChatMedia plugin) {
@@ -223,8 +223,6 @@ public final class Screens {
             }
         }
         for (int id : screen.mapIds) freeMapIds.add(id);
-        sent.remove(screen.name);
-        viewers.remove(screen.name);
         save();
         return true;
     }
@@ -318,26 +316,80 @@ public final class Screens {
 
     // ─── sending ───
 
+    // a player's budget can save up at most this many ticks: the most map data that can sit in their connection at once
+    private static final int BURST_TICKS = 5;
+
+    /** What one player was sent: their bandwidth budget, and per screen the tile versions they have. */
+    private static final class Viewer {
+        double budget;
+        final Map<String, long[]> sent = new HashMap<>();
+        final Map<String, int[]> cursor = new HashMap<>();
+        final Set<String> near = new HashSet<>(); // screens in range this tick
+    }
+
     /**
-     * Every tick: tiles that changed go to the players near the screen; someone who just came in range gets every
-     * tile. Players further away still see the server's own slow map updates of the frames.
+     * Every tick: the tiles that changed go to each player near the screen, as many as their bandwidth budget
+     * (video.max-mbps-per-player) allows. The rest wait, never queue: a slow connection gets fewer frames, not lag.
+     * Someone who just came in range starts with every tile stale.
      */
     private void send() {
+        double perTick = Math.max(0.1, plugin.getConfig().getDouble("video.max-mbps-per-player", 8)) * 1_000_000 / 8 / 20;
+        Map<UUID, Viewer> now = new HashMap<>();
         for (Screen screen : screens.values()) {
-            List<Player> players = near(screen);
-            Set<UUID> now = new HashSet<>();
-            for (Player player : players) now.add(player.getUniqueId());
-            long[] last = sent.computeIfAbsent(screen.name, n -> new long[screen.views.length]);
-            Set<UUID> before = viewers.getOrDefault(screen.name, Set.of());
-            for (int tile = 0; tile < screen.views.length; tile++) {
-                long version = screen.version(tile);
-                boolean changed = version != last[tile];
-                last[tile] = version;
-                for (Player player : players) {
-                    if (changed || !before.contains(player.getUniqueId())) player.sendMap(screen.views[tile]);
+            for (Player player : near(screen)) {
+                Viewer viewer = now.get(player.getUniqueId());
+                if (viewer == null) {
+                    viewer = viewers.getOrDefault(player.getUniqueId(), new Viewer());
+                    // at least one whole tile can always be saved up, or a low cap would never send anything
+                    viewer.budget = Math.min(viewer.budget + perTick, Math.max(perTick * BURST_TICKS, Screen.TILE * Screen.TILE + 64));
+                    viewer.near.clear();
+                    now.put(player.getUniqueId(), viewer);
                 }
+                viewer.near.add(screen.name);
+                long[] sent = viewer.sent.computeIfAbsent(screen.name, n -> fresh(screen.views.length));
+                int[] cursor = viewer.cursor.computeIfAbsent(screen.name, n -> new int[1]);
+                long[] versions = new long[screen.views.length];
+                int[] sizes = new int[screen.views.length];
+                for (int tile = 0; tile < versions.length; tile++) {
+                    versions[tile] = screen.version(tile);
+                    sizes[tile] = screen.size(tile);
+                }
+                viewer.budget = pick(versions, sizes, sent, cursor, viewer.budget, tile -> player.sendMap(screen.views[tile]));
             }
-            viewers.put(screen.name, now);
         }
+        // whoever left a screen's range gets all its tiles again when they come back
+        for (Viewer viewer : now.values()) {
+            viewer.sent.keySet().retainAll(viewer.near);
+            viewer.cursor.keySet().retainAll(viewer.near);
+        }
+        viewers.clear();
+        viewers.putAll(now);
+    }
+
+    private static long[] fresh(int tiles) {
+        long[] sent = new long[tiles];
+        Arrays.fill(sent, -1);
+        return sent;
+    }
+
+    /**
+     * Sends the stale tiles (sent[t] != versions[t]) that fit the budget, starting at cursor[0] and going round, so
+     * every tile gets its turn. Stops at the first tile that doesn't fit and starts there next time. Returns the
+     * budget left. Pure apart from {@code send}; checked by SourceCheck.
+     */
+    static double pick(long[] versions, int[] sizes, long[] sent, int[] cursor, double budget, java.util.function.IntConsumer send) {
+        int tiles = versions.length;
+        for (int i = 0; i < tiles; i++) {
+            int tile = (cursor[0] + i) % tiles;
+            if (sent[tile] == versions[tile]) continue;
+            if (budget < sizes[tile]) {
+                cursor[0] = tile;
+                return budget;
+            }
+            send.accept(tile);
+            sent[tile] = versions[tile];
+            budget -= sizes[tile];
+        }
+        return budget;
     }
 }

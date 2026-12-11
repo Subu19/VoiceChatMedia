@@ -36,6 +36,29 @@ public final class VideoCheck {
         }
     }
 
+    /** The per-player bandwidth cap: sends what fits, round-robin, never a tile twice, every stale tile eventually. */
+    public static void budgetSelfCheck() {
+        long[] versions = {1, 1, 1, 1};
+        int[] sizes = {100, 100, 100, 100};
+        long[] sent = {-1, -1, -1, -1};
+        int[] cursor = {0};
+        java.util.List<Integer> order = new ArrayList<>();
+        double left = Screens.pick(versions, sizes, sent, cursor, 250, order::add);
+        if (!order.equals(List.of(0, 1)) || left != 50 || cursor[0] != 2) throw new AssertionError("first tick: " + order + " left " + left + " cursor " + cursor[0]);
+        // tile 0 changes again; the waiting tiles 2 and 3 still go first
+        versions[0] = 2;
+        order.clear();
+        left = Screens.pick(versions, sizes, sent, cursor, 250, order::add);
+        if (!order.equals(List.of(2, 3)) || cursor[0] != 0) throw new AssertionError("second tick: " + order + " cursor " + cursor[0]);
+        order.clear();
+        Screens.pick(versions, sizes, sent, cursor, 1000, order::add);
+        if (!order.equals(List.of(0))) throw new AssertionError("third tick: " + order);
+        order.clear();
+        Screens.pick(versions, sizes, sent, cursor, 1000, order::add);
+        if (!order.isEmpty()) throw new AssertionError("nothing changed, but sent " + order);
+        System.out.println("PASS  self-check: bandwidth cap");
+    }
+
     public record Result(int audioFrames, int videoFrames, long firstAudioMs, long firstVideoMs, long audioMs, int invalidBytes,
                          List<Path> pngs, long seekAtMs, long firstFrameAfterSeekMs, int videoFramesAfterSeek, long positionAfterSeekMs) {
     }
@@ -70,6 +93,7 @@ public final class VideoCheck {
         player.play(track);
 
         int video = 0, invalid = 0, videoAfterSeek = 0;
+        long tileBytes = 0;
         long firstVideo = -1, seekAt = -1, firstAfterSeek = -1, positionAfterSeek = -1, resumedAt = -1;
         byte[] last = screen.frame();
         List<Path> pngs = new ArrayList<>();
@@ -97,6 +121,7 @@ public final class VideoCheck {
                 }
                 if (blank) continue;
                 video++;
+                for (int tile = 0; tile < widthMaps * heightMaps; tile++) tileBytes += screen.size(tile);
                 if (firstVideo < 0) firstVideo = now;
                 if (seekAt >= 0) {
                     if (videoAfterSeek++ == 0) firstAfterSeek = now - seekAt;
@@ -108,6 +133,11 @@ public final class VideoCheck {
             long position = track.getPosition();
             player.close();
             lastPosition = position;
+        }
+        if (video > 0) {
+            double perTile = tileBytes / (double) video / (widthMaps * heightMaps);
+            System.out.printf("map packet: %.1f KB per tile compressed on average (16 KB raw); a full 7x4 frame = %.0f KB,"
+                    + " so 8 Mbit/s per player = about %.1f full frames a second%n", perTile / 1024, perTile * 28 / 1024, 1_000_000.0 / (perTile * 28));
         }
         return new Result(audio.get(), video, firstAudioAt.get(), firstVideo, lastPosition, invalid, pngs,
                 seekAt, firstAfterSeek, videoAfterSeek, positionAfterSeek);

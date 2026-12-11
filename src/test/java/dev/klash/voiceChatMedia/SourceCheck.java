@@ -134,6 +134,7 @@ public class SourceCheck {
             ditherSelfCheck();
             dev.klash.voiceChatMedia.video.VideoCheck.cornerSelfCheck();
             timeSelfCheck();
+            dev.klash.voiceChatMedia.video.VideoCheck.budgetSelfCheck();
             selfCheck(manager, ytDlp);
         }
         int failed = 0;

@@ -28,6 +28,12 @@ public final class Screen {
     final int[] mapIds;
 
     private final AtomicLongArray versions; // bumped per tile when its pixels change
+    // about what a changed tile costs to send, compressed: a running average over one sampled tile per frame, because
+    // compressing every changed tile costs ~1 ms each, too much for the video thread at 20 fps
+    private volatile int averageSize = TILE * TILE / 4;
+    private int sampled; // rotates which changed tile is measured; video thread
+    private static final ThreadLocal<java.util.zip.Deflater> DEFLATER = ThreadLocal.withInitial(() -> new java.util.zip.Deflater(1));
+    private static final ThreadLocal<byte[][]> BUFFERS = ThreadLocal.withInitial(() -> new byte[][]{new byte[TILE * TILE], new byte[TILE * TILE + 1024]});
     private volatile byte[] frame;
     final MapView[] views;
 
@@ -83,15 +89,21 @@ public final class Screen {
         byte[] previous = frame;
         frame = next;
         int stride = pixelWidth();
+        int changed = 0, sample = -1;
         for (int tile = 0; tile < width * height; tile++) {
             int left = tile % width * TILE, top = tile / width * TILE;
             for (int row = top; row < top + TILE; row++) {
                 int from = row * stride + left;
                 if (!Arrays.equals(previous, from, from + TILE, next, from, from + TILE)) {
+                    if (changed++ == sampled % (width * height) || sample < 0) sample = tile;
                     versions.incrementAndGet(tile);
                     break;
                 }
             }
+        }
+        if (sample >= 0) {
+            sampled++;
+            averageSize = (averageSize * 4 + compressedSize(next, sample)) / 5;
         }
     }
 
@@ -102,6 +114,26 @@ public final class Screen {
 
     long version(int tile) {
         return versions.get(tile);
+    }
+
+    /** Bytes a changed tile's map packet takes on the wire, about: what the per-player bandwidth cap counts. */
+    int size(int tile) {
+        return averageSize;
+    }
+
+    /** The tile's pixels compressed like Minecraft compresses packets (zlib; fastest level, so a slight overestimate). */
+    private int compressedSize(byte[] pixels, int tile) {
+        byte[][] buffers = BUFFERS.get();
+        byte[] raw = buffers[0];
+        int stride = pixelWidth(), left = tile % width * TILE, top = tile / width * TILE;
+        for (int row = 0; row < TILE; row++) System.arraycopy(pixels, (top + row) * stride + left, raw, row * TILE, TILE);
+        java.util.zip.Deflater deflater = DEFLATER.get();
+        deflater.reset();
+        deflater.setInput(raw);
+        deflater.finish();
+        int size = 0;
+        while (!deflater.finished()) size += deflater.deflate(buffers[1]);
+        return size + 32; // packet header and map fields
     }
 
     /** A screen-sized frame of one colour. */

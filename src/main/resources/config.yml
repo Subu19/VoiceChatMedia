@@ -74,6 +74,10 @@ video:
   # biggest screen in maps (e.g. 8x6 or 12x4). Each map is up to ~16 KB per changed frame per viewer.
   # Any shape works: the picture fills the largest 16:9 area of the wall, black around it.
   max-maps: 48
+  # most map data each player gets per second, in Mbit/s. Video on maps is heavy (a 7x4 screen can want 50+ Mbit/s
+  # per player in busy scenes); past this a player's picture updates less often instead of their ping going up.
+  # Lower it if players still lag while watching, raise it if everyone has fast internet.
+  max-mbps-per-player: 8
   # blocks from the screen within which players get the video at full frame rate and hear it. Every player in
   # range costs the server upload bandwidth (see fps and max-maps), so keep it to the size of your cinema hall
   view-distance: 48
