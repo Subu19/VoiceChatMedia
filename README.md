@@ -102,6 +102,12 @@ To change the idle screen:
 
 ## Building
 
+**Downloads:** stable jars are on the Releases page. The `dev` pre-release is the latest build of the `develop` branch: newer, but untested.
+
+**Publishing:**
+- Pushing to `develop` replaces the `dev` pre-release.
+- Pushing a tag such as `v4.1.0` publishes a release, and the tag sets the plugin version.
+
 ```sh
 mvn clean package   # target/VoiceChatMedia-<version>.jar (the shaded jar; ignore original-*.jar)
 ```
