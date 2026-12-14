@@ -6,7 +6,7 @@
 
     <groupId>io.github.subu19</groupId>
     <artifactId>VoiceChatMedia</artifactId>
-    <version>4.0.0</version>
+    <version>1.0.0</version>
     <packaging>jar</packaging>
 
     <name>VoiceChatMedia</name>

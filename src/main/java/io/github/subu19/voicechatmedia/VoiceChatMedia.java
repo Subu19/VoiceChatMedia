@@ -78,7 +78,7 @@ public final class VoiceChatMedia extends JavaPlugin {
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         String name = command.getName().toLowerCase();
         String sub = args.length == 0 ? "" : args[0].toLowerCase();
-        // /vcm reload|reconnect, and the pre-4.0 /music reload|reconnect; these also work from the console
+        // /vcm reload|reconnect, and the older /music reload|reconnect; these also work from the console
         if ((name.equals("vcm") || name.equals("music")) && ADMIN_SUBCOMMANDS.contains(sub)) {
             if (!sender.hasPermission(ADMIN_PERMISSION)) Messages.send(sender, "no-permission");
             else if (sub.equals("reload")) reload(sender);
@@ -208,7 +208,7 @@ public final class VoiceChatMedia extends JavaPlugin {
         if (args.length != 1) return List.of();
         List<String> options = new java.util.ArrayList<>(subcommands.keySet());
         if (!sender.hasPermission("voicechatmedia.broadcast")) options.remove("broadcast");
-        // reload and reconnect still work here (pre-4.0 habit) but live under /vcm now
+        // reload and reconnect still work here (older habit) but live under /vcm now
         options.sort(null);
         return StringUtil.copyPartialMatches(args[0], options, new java.util.ArrayList<>());
     }
