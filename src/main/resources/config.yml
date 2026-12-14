@@ -35,7 +35,7 @@ max-playlist-tracks: 50
 # Set to false to stop players from making the server fetch arbitrary URLs, including internal network addresses.
 allow-direct-urls: true
 
-# Download yt-dlp, ffmpeg and deno into plugins/SimpleVoiceChatMusic/bin on first start (checked with SHA-256),
+# Download yt-dlp, ffmpeg and deno into plugins/VoiceChatMedia/bin on first start (checked with SHA-256),
 # and keep yt-dlp updated (checked once a day, at startup). Set false to use your own installs (ytdlp.path /
 # ytdlp.ffmpeg-path). A path you change below always wins over the downloaded copy.
 auto-install: true
@@ -74,10 +74,15 @@ video:
   # biggest screen in maps (e.g. 8x6 or 12x4). Each map is up to ~16 KB per changed frame per viewer.
   # Any shape works: the picture fills the largest 16:9 area of the wall, black around it.
   max-maps: 48
-  # most map data each player gets per second, in Mbit/s. Video on maps is heavy (a 7x4 screen can want 50+ Mbit/s
-  # per player in busy scenes); past this a player's picture updates less often instead of their ping going up.
-  # Lower it if players still lag while watching, raise it if everyone has fast internet.
-  max-mbps-per-player: 8
+  # most map data any player gets per second, in Mbit/s. Each player's own rate is learned from their connection: it
+  # starts at 4, grows while it keeps up and is cut when map packets pile up in it or their ping climbs, so slow
+  # connections get fewer frames instead of lag. Only the changed part of each map is sent. When most viewers of a screen can't keep up, or the server's
+  # ticks are slow, the screen drops to every 2nd/3rd/4th frame and comes back up when things are easy.
+  # Players looking away from a screen, or behind it, get nothing until they turn round.
+  max-mbps-per-player: 20
+  # most players who get a screen's video at once (0 = no limit): the closest ones, and whoever has a place keeps it.
+  # The rest see a bare wall but still hear it. Each viewer costs the server upload bandwidth.
+  max-viewers-per-screen: 0
   # each video pixel is drawn as this many map pixels across: 2 (default) halves the detail and the bandwidth, and
   # from a few blocks away it looks nearly the same. 1 = full detail, 4 = blocky but very light.
   pixel-size: 2

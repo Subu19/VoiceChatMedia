@@ -1,8 +1,8 @@
 name: VoiceChatMedia
 version: '${project.version}'
-main: dev.klash.voiceChatMedia.VoiceChatMedia
+main: io.github.subu19.voicechatmedia.VoiceChatMedia
 api-version: '26.3'
-authors: [ GavinGoGaming, MrTron ]
+authors: [ Subu19 ]
 depend: [ voicechat ]
 description: A cinema for your server. Watch YouTube videos and Twitch streams together on walls of maps, with the sound in Simple Voice Chat, and play music in voice chat groups.
 commands:
@@ -10,7 +10,6 @@ commands:
     description: Music in your voice chat group. On its own it opens the music panel.
     usage: /music [play|search|queue|skip|pause|resume|stop|volume|bassboost|broadcast|kill]
     permission: voicechatmedia.music
-    aliases: [ svcmusic ]
   video:
     description: The cinema. On its own it opens the controls of the nearest screen.
     usage: /video [play|pause|resume|seek|stop]
@@ -37,13 +36,3 @@ permissions:
   voicechatmedia.admin:
     description: Allows /vcm reload and /vcm reconnect.
     default: op
-  # the names before VoiceChatMedia 4.0: granting one still grants the new node
-  simplevoicechatmusic.music:
-    default: false
-    children: { voicechatmedia.music: true }
-  simplevoicechatmusic.broadcast:
-    default: false
-    children: { voicechatmedia.broadcast: true }
-  simplevoicechatmusic.admin:
-    default: false
-    children: { voicechatmedia.admin: true }

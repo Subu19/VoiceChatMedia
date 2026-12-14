@@ -54,7 +54,7 @@ no-permission: "<red>you don't have permission for that</red>"
 
 # ─── Admin ───
 vcm-usage: "<gray>admin:</gray> <white>/vcm reload</white><gray>,</gray> <white>/vcm reconnect</white><gray>,</gray> <white>/vcm screen</white> <gray><select | create <name> | remove <name> | list | test <name>></gray>"
-reloaded: "<green>reloaded config.yml and messages.yml</green> <dark_gray>(youtube, yt-dlp and direct-link settings need a restart; videos playing keep their settings)</dark_gray>"
+reloaded: "<green>reloaded config.yml and messages.yml</green> <dark_gray>(yt-dlp settings too, checked in the console; youtube sign-in, cache-dir and allow-direct-urls need a restart; videos playing keep their settings)</dark_gray>"
 service-already: "<yellow>already connected to voice chat</yellow>"
 service-attempted: "<green>connected to voice chat</green>"
 service-unavailable: "<red>can't find simple voice chat, is it installed?</red>"
@@ -79,7 +79,12 @@ screen-exists: "<red>there's already a screen with that name</red>"
 # <max>
 screen-too-big: "<red>screens can be at most</red> <white><max></white> <red>maps</red>"
 screen-not-flat: "<red>both corners must be clicked on the same side of one flat wall</red>"
+screen-frames-missing: "<yellow><count> maps of</yellow> <white><name></white> <yellow>couldn't be put back: the wall behind them is gone</yellow>"
 screen-blocked: "<red>there's no room:</red> <gray>every map needs a solid block behind it and free space in front</gray>"
+# on a screen when nothing plays, under its name. <name>. Blank hides it
+# big title on idle screens, under idle-logo.png if you put one in the plugin folder. <name>. Blank hides it
+screen-idle-title: "cinema"
+screen-idle: "right-click the screen or type /video to watch"
 screen-none-near: "<yellow>no screen near you</yellow> <dark_gray>· walk up to one, or right-click it</dark_gray>"
 screen-nothing-playing: "<gray>nothing is playing on this screen</gray>"
 screen-youtube-only: "<yellow>screens play YouTube and Twitch:</yellow> <gray>a youtube or twitch link, or words to search YouTube</gray>"
@@ -88,6 +93,7 @@ screen-no-matches: "<yellow>no video found</yellow>"
 # <reason>
 screen-load-failed: "<red>couldn't load that video:</red> <gray><reason></gray>"
 screen-bad-time: "<yellow>times look like</yellow> <white>1:23</white><gray>,</gray> <white>1:02:30</white><gray>,</gray> <white>+10</white> <gray>or</gray> <white>-10</white>"
+youtube-live-off: "<red>YouTube live streams are turned off on this server</red>"
 screen-cant-seek: "<yellow>this video can't skip around</yellow> <dark_gray>(live stream)</dark_gray>"
 # sent to everyone near the screen. All have <player> and <name> (the screen)
 # <title>, <duration>
@@ -131,6 +137,15 @@ dialog-skip: "⏭ skip"
 dialog-stop: "<red>⏹ stop</red>"
 dialog-stop-tooltip: "<gray>stop and clear the queue</gray>"
 dialog-close: "<gray>close</gray>"
+dialog-autoplay-on: "<green>↻ autoplay</green>"
+dialog-autoplay-off: "<gray>↻ autoplay</gray>"
+dialog-autoplay-tooltip: "<gray>when the queue runs out, keep playing related songs (YouTube's mix of the last one)</gray>"
+# <player>
+autoplay-on: "<white><player></white> <green>turned autoplay on</green> <dark_gray>· related songs play when the queue runs out</dark_gray>"
+autoplay-off: "<white><player></white> <gray>turned autoplay off</gray>"
+# <count> <title>: the song they follow
+autoplay-queued: "<green>↻ autoplay</green> <gray>queued</gray> <white><count></white> <gray>songs like</gray> <white><title></white>"
+autoplay-unavailable: "<gray>autoplay stopped: it follows YouTube songs only, needs yt-dlp, and gives up when its picks won't play</gray>"
 # screen controls (right-click a screen, or /video). <name>
 dialog-screen-title: "<gold>📺 <name></gold>"
 dialog-screen-idle: "<gray>nothing on yet: paste a YouTube or Twitch link or type a search, then play</gray>"
