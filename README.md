@@ -1,3 +1,5 @@
+![VoiceChatMedia](assets/cover.png)
+
 # VoiceChatMedia
 
 A cinema for Paper servers. Build a screen out of maps, then watch YouTube videos and Twitch streams on it together. The sound comes from the screen itself through [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat).
@@ -114,6 +116,18 @@ mvn -q test-compile exec:java -Dexec.classpathScope=test -Dexec.mainClass=io.git
 ## Contributing
 
 Issues and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Disclaimer
+
+VoiceChatMedia is an independent project. It isn't an official Minecraft product, and it isn't approved by or associated with Mojang, Microsoft, Google/YouTube, Twitch, Spotify or the Simple Voice Chat project. All trademarks belong to their owners.
+
+The plugin only plays media; it doesn't host any. What players stream, and who watches it, is up to the server running it. Server owners are responsible for:
+
+- **Rights:** having the right to show or play the content. Showing a film or a match to a server full of people can count as a public performance.
+- **Platform terms:** following the terms of service of YouTube, Twitch and the other sites. Fetching streams with yt-dlp may break those terms. A site can rate-limit or block your server's IP, and an account whose cookies you use can be suspended. Use a throwaway account.
+- **Bandwidth:** video uses a lot of upload bandwidth. Check your host's limits.
+
+The software is provided as is, without warranty of any kind. Use it at your own risk.
 
 ## Credits
 
